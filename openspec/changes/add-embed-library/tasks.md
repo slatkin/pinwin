@@ -64,27 +64,27 @@ per-instance user approval.
   function both the acceptor path and a socketpair path can call.
 - [x] 4.3 Split `Panel::open` into shared construction, daemon acceptor setup,
   and embed socketpair-client setup.
-- [ ] 4.4 Add the explicit upstream connect: manual Unix socket connect from a
+- [x] 4.4 Add the explicit upstream connect: manual Unix socket connect from a
   display input (XDG_RUNTIME_DIR join, sun_path limit) + wl-proxy
   `with_server_fd`; no `WAYLAND_DISPLAY`/`WAYLAND_SOCKET` reads on this path.
-- [ ] 4.5 Add the shared output-size cell (`Arc<AtomicU64>`, 0 = unknown),
+- [x] 4.5 Add the shared output-size cell (`Arc<AtomicU64>`, 0 = unknown),
   written by the panel thread where the effective output size changes.
-- [ ] 4.6 Display-free tests: end rule without pidfd, output-size cell
+- [x] 4.6 DROPPED (user rule: no automated tests; manual testing only): Display-free tests: end rule without pidfd, output-size cell
   roundtrip, connect-input parsing. Verify: all gates green; daemon behavior
   unchanged.
 
 ## Unit 5 — Capture modes
 
-- [ ] 5.1 Add `Capture::Armed`/`Disarmed` to the slot/routing (pure logic);
+- [x] 5.1 Add `Capture::Armed`/`Disarmed` to the slot/routing (pure logic);
   disarmed routes every `get_toplevel` to pass-through; the daemon arms at
   birth.
-- [ ] 5.2 Route `control::Command::ArmCapture`/`DisarmCapture` in the proxy:
+- [x] 5.2 Route `control::Command::ArmCapture`/`DisarmCapture` in the proxy:
   arm stores the new settings for the next capture; disarm only flips the mode
   (DE1: no teardown of a docked window).
-- [ ] 5.3 Display-free tests: armed-empty captures, disarmed passes through,
+- [x] 5.3 DROPPED (user rule: no automated tests; manual testing only): Display-free tests: armed-empty captures, disarmed passes through,
   re-arm after release captures the next toplevel, disarm does not touch a
   docked window's state machine.
-- [ ] 5.4 Verify: all gates green; binary behavior unchanged.
+- [x] 5.4 Verify: all gates green; binary behavior unchanged.
 
 ## Unit 6 — The embed API
 
