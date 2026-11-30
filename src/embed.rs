@@ -187,6 +187,10 @@ impl Host {
     /// disarmed, is upstream and never docks (DE2). After this call, destroy
     /// the window and create a new one.
     ///
+    /// The layout calls (`set_size`, `set_edge`, `set_gutters`, `set_reserve`)
+    /// made before that window docks change the settings it docks with, and a
+    /// window that is already docked keeps the settings it has.
+    ///
     /// # Errors
     ///
     /// Returns [`PanelError::InvalidValue`] for a zero size and an error for a

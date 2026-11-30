@@ -171,7 +171,8 @@ pub(super) struct Routing {
     capture: Cell<Capture>,
     /// The settings an arm stored for the next capture (DE11, row 5.2). A
     /// docked window keeps its own settings, so these take effect when a
-    /// toplevel next takes the slot.
+    /// toplevel next takes the slot; layout changes made while no window holds
+    /// the slot are stored here too (see [`Routing::pending_target`]).
     pending_settings: RefCell<Option<PanelSettings>>,
 }
 
@@ -338,6 +339,23 @@ impl Routing {
             self.hidden.set_hidden(settings.hidden());
             self.set_settings(settings);
         }
+    }
+
+    /// The settings a layout change plans from and stores into while an armed
+    /// capture waits for its window (DE11): the slot is empty and an arm is
+    /// pending. The next dock adopts them, so a change made in the meantime is
+    /// the one the window docks with. `None` otherwise, which includes every
+    /// daemon panel, since only an arm sets them.
+    pub(super) fn pending_target(&self) -> Option<PanelSettings> {
+        if self.slot.get().has_window() {
+            return None;
+        }
+        self.pending_settings.borrow().clone()
+    }
+
+    /// Stores `settings` as the pending target (see [`Routing::pending_target`]).
+    pub(super) fn store_pending(&self, settings: PanelSettings) {
+        *self.pending_settings.borrow_mut() = Some(settings);
     }
 
     /// Arms the capture (DE11, row 5.2): the next toplevel that takes the slot

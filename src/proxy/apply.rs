@@ -112,11 +112,20 @@ pub(super) fn answer(
             "the panel's output size is not known yet",
         )));
     };
-    let plan = match plan_change(&routing.settings(), command, output) {
+    // DE11: while an armed capture waits for its window, the change is planned
+    // from and stored into the pending settings, which the next dock adopts.
+    // Applying it to the live settings would be overwritten by that adopt.
+    let pending = routing.pending_target();
+    let current = pending.clone().unwrap_or_else(|| routing.settings());
+    let plan = match plan_change(&current, command, output) {
         Ok(Some(plan)) => plan,
         Ok(None) => return None,
         Err(error) => return Some(PanelReply::Refused(error)),
     };
+    if pending.is_some() {
+        routing.store_pending(plan.settings);
+        return Some(PanelReply::Done);
+    }
     apply_plan(routing, plan, panel, bus);
     Some(PanelReply::Done)
 }
