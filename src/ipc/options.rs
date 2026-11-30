@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Number;
 
 use super::{RequestError, gutter, optional_setting};
-use crate::cli::Amount;
 use crate::config::{FocusRing, Keyboard, Layer, PanelOptions};
+use crate::geometry::Amount;
 use crate::geometry::{Edge, GutterChange, ReserveMode, Size};
 use crate::name::PanelName;
 

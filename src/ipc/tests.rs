@@ -76,7 +76,7 @@ fn the_wire_size_forms_parse() {
             br#"{"cmd":"resize","panel":"notes","by":"-40px"}"#,
             Request::Resize {
                 panel: notes(),
-                by: crate::cli::Amount::shrink(
+                by: crate::geometry::Amount::shrink(
                     crate::geometry::Size::pixels(40).expect("40 pixels"),
                 ),
                 reserve: None,
@@ -87,7 +87,7 @@ fn the_wire_size_forms_parse() {
             br#"{"cmd":"resize","panel":"notes","by":-40}"#,
             Request::Resize {
                 panel: notes(),
-                by: crate::cli::Amount::shrink(
+                by: crate::geometry::Amount::shrink(
                     crate::geometry::Size::pixels(40).expect("40 pixels"),
                 ),
                 reserve: None,
@@ -98,7 +98,7 @@ fn the_wire_size_forms_parse() {
             br#"{"cmd":"resize","panel":"notes","by":"+10%","ms":200}"#,
             Request::Resize {
                 panel: notes(),
-                by: crate::cli::Amount::grow(
+                by: crate::geometry::Amount::grow(
                     crate::geometry::Size::percent(10).expect("10 percent"),
                 ),
                 reserve: None,
@@ -160,7 +160,9 @@ fn the_optional_reserve_parses_with_the_size_commands() {
             .expect("a resize with a reserve mode"),
         Request::Resize {
             panel: notes(),
-            by: crate::cli::Amount::shrink(crate::geometry::Size::pixels(700).expect("700 pixels"),),
+            by: crate::geometry::Amount::shrink(
+                crate::geometry::Size::pixels(700).expect("700 pixels"),
+            ),
             reserve: Some(crate::geometry::ReserveMode::Push),
             ms: None,
         }

@@ -13,9 +13,9 @@ use std::time::Duration;
 use super::guarded;
 use crate::config::Config;
 use crate::daemon::lifetime::Lifetime;
-use crate::daemon::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
 use crate::ipc::{ErrorKind, Request};
 use crate::name::PanelName;
+use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
 
 /// The bound every wait in these tests uses.
 const WAIT: Duration = Duration::from_millis(500);

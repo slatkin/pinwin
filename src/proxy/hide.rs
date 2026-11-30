@@ -60,10 +60,10 @@ use super::mapping::{anchor_of, keyboard_of};
 use super::ring;
 use super::routing::Routing;
 use super::syncobj::Points;
-use crate::daemon::events::{Bus, Event};
-use crate::daemon::panel::PanelReply;
+use crate::bus::{Bus, Event};
 use crate::ipc::Request;
 use crate::name::PanelName;
+use crate::panel::PanelReply;
 
 /// The state the panel's hidden flag and the buffers it hides (D6): kept in
 /// the routing so it survives a second `take_slot` and every re-dock.

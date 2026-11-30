@@ -29,7 +29,7 @@ use std::str::FromStr;
 use serde::Deserialize;
 use toml::Spanned;
 
-use crate::geometry::{Edge, Gutters, ReserveMode, Size};
+use crate::geometry::{Amount, Edge, Gutters, ReserveMode, Size};
 use crate::name::PanelName;
 
 /// The `[panel.defaults]` key: the table that applies to every panel, not to
@@ -242,6 +242,30 @@ impl FromStr for Size {
             None
         };
         size.ok_or_else(|| InvalidValue::new(raw, "640px or 30%"))
+    }
+}
+
+/// The forms a `resize` amount accepts (spec "Size values": "A `resize`
+/// amount SHALL use the same forms with a sign").
+const SIGNED_SIZE: &str = "a signed size such as -40px or +10%";
+
+impl FromStr for Amount {
+    type Err = InvalidValue;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        let grow = match raw.as_bytes().first() {
+            Some(b'+') => true,
+            Some(b'-') => false,
+            _ => return Err(InvalidValue::new(raw, SIGNED_SIZE)),
+        };
+        let Ok(size) = raw[1..].parse::<Size>() else {
+            return Err(InvalidValue::new(raw, SIGNED_SIZE));
+        };
+        Ok(if grow {
+            Amount::grow(size)
+        } else {
+            Amount::shrink(size)
+        })
     }
 }
 

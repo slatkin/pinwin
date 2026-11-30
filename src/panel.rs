@@ -21,9 +21,9 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::locked;
 use crate::fd::owned_fd;
 use crate::ipc::{ErrorReply, PanelStatus, Request};
+use crate::locked;
 
 /// What a panel answers (spec "The daemon survives bad input"): the command
 /// was carried out, it was refused with the kind the client gets, or it is

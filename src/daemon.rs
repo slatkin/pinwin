@@ -23,11 +23,13 @@
 //! bind_from_env`] never reads that variable, so `pinwin daemon` binds the
 //! display's socket as before (spec "Client socket lookup").
 //!
-//! The panel handles live in [`panel`]: a command channel, an eventfd that
+//! The panel handles live in the crate-root [`panel`](crate::panel) module:
+//! a command channel, an eventfd that
 //! wakes the panel's poll loop and a bounded wait for the answer. [`registry`]
 //! maps a panel name to its handle and routes a decoded request, so one
 //! panel that does not answer never stops another or the daemon (spec "The
-//! daemon survives bad input"). [`events`] is the bus that carries a panel's
+//! daemon survives bad input"). The crate-root [`bus`](crate::bus) module is
+//! the bus that carries a panel's
 //! events to its subscribers, [`connection`] serves one IPC connection,
 //! including the `subscribe` stream and the `create` request that starts the
 //! panel a `pinwin run` asks for (spec "Run an app in a panel", D2), and
@@ -43,12 +45,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub mod connection;
-pub mod events;
 pub mod lifetime;
-pub mod panel;
 pub mod ready;
 pub mod registry;
 pub mod spawn;
@@ -60,15 +59,6 @@ mod tests;
 /// `WAYLAND_DISPLAY` is unset, so a daemon started without it names the
 /// socket of the display it will actually use.
 const DEFAULT_DISPLAY: &str = "wayland-0";
-
-/// Lock a mutex the daemon's threads share, ignoring poisoning: a panic in
-/// another thread must not stop the daemon or another panel (spec "The
-/// daemon survives bad input", `port-to-rust` D5), and the registry and the
-/// command channel keep their own invariant across a panic because no thread
-/// panics while holding either.
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// The directory inside the runtime directory that holds the daemon sockets.
 const SOCKET_DIR: &str = "pinwin";

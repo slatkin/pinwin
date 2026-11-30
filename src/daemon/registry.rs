@@ -20,10 +20,10 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::locked;
-use super::panel::{CommandError, PanelHandle, PanelReply, PendingCall};
 use crate::ipc::{ErrorKind, ErrorReply, PanelEntry, Reply, Request};
+use crate::locked;
 use crate::name::PanelName;
+use crate::panel::{CommandError, PanelHandle, PanelReply, PendingCall};
 
 /// The daemon's panels in the order they started (D12). Every thread that
 /// serves a client connection shares it, so one registry lives in the daemon

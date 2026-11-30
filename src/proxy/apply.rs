@@ -44,13 +44,13 @@ use std::rc::Rc;
 use super::dock;
 use super::mapping::{anchor_of, layer_of};
 use super::routing::Routing;
-use crate::cli::Amount;
+use crate::bus::Bus;
 use crate::config::PanelSettings;
-use crate::daemon::events::Bus;
-use crate::daemon::panel::PanelReply;
+use crate::geometry::Amount;
 use crate::geometry::{Geometry, HeldGap, OutputSize, ReserveMode, Size};
 use crate::ipc::{ErrorKind, ErrorReply, Request};
 use crate::name::PanelName;
+use crate::panel::PanelReply;
 
 /// What a validated change does to the panel (row 6.6). Built only by
 /// [`plan_change`] (`port-to-rust` D6).

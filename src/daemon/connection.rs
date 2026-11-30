@@ -22,8 +22,8 @@ use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
-use super::events::Bus;
 use super::lifetime::Lifetime;
+use crate::bus::Bus;
 use crate::config::PanelOptions;
 use crate::guard::{Poisoned, guard};
 use crate::ipc::{self, ErrorKind, MAX_LINE, Reply, Request};

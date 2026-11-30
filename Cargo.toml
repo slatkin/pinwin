@@ -9,9 +9,21 @@ repository = "https://github.com/slatkin/pinwin"
 keywords = ["panel", "layer-shell", "wayland", "dock"]
 categories = ["command-line-utilities"]
 
+[lib]
+name = "pinwin"
+path = "src/lib.rs"
+
 [[bin]]
 name = "pinwin"
 path = "src/main.rs"
+
+[features]
+# The full daemon and binary. Dependencies become optional in a later unit
+# of add-embed-library; for now the features are plumbing only.
+default = ["daemon"]
+daemon = []
+# The in-process embedding API (add-embed-library); empty until its unit.
+embed = []
 
 [dependencies]
 # The pidfd, eventfd and signalfd calls, `setsid` and `exec` the daemon and

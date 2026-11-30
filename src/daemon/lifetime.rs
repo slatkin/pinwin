@@ -36,15 +36,16 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread;
 use std::time::Duration;
 
+use super::DaemonSocket;
 use super::connection;
-use super::events::{Bus, Event};
-use super::panel::{EventFd, PanelHandle};
 use super::registry::Registry;
-use super::{DaemonSocket, locked};
+use crate::bus::{Bus, Event};
 use crate::config::{Config, DaemonSettings, PanelOptions, PanelSettings};
 use crate::fd::owned_fd;
 use crate::ipc::{ErrorKind, ErrorReply, Reply};
+use crate::locked;
 use crate::name::PanelName;
+use crate::panel::{EventFd, PanelHandle};
 use crate::tray::TrayService;
 
 /// The daemon's shared lifetime (D12): what a connection thread needs to
@@ -615,8 +616,8 @@ mod tests {
 
     use super::{Lifetime, TrayState, locked};
     use crate::config::Config;
-    use crate::daemon::panel::{AppId, EventFd, PanelHandle};
     use crate::name::PanelName;
+    use crate::panel::{AppId, EventFd, PanelHandle};
 
     /// A panel name the test registers.
     fn notes() -> PanelName {

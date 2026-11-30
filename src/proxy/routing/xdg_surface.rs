@@ -37,8 +37,8 @@ use super::super::popup::{ClientXdgPopup, ClientXdgPositioner, offset_anchor_rec
 use super::super::viewport::{apply_steady_crop, settle_forwarded};
 use super::super::window::ClientXdgToplevel;
 use super::{Route, Routing};
-use crate::daemon::panel::AppId;
 use crate::geometry::{Geometry, OutputSize};
+use crate::panel::AppId;
 
 /// A popup of the panel window that waits for its first dock (D9): the
 /// popup's own surface, its role object and the positioner it was created

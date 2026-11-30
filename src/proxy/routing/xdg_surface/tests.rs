@@ -16,8 +16,8 @@ use wl_proxy::state::State;
 
 use super::ClientXdgSurface;
 use crate::config::PanelSettings;
-use crate::daemon::panel::AppId;
 use crate::geometry::OutputSize;
+use crate::panel::AppId;
 use crate::proxy::popup::{ClientXdgPopup, ClientXdgPositioner};
 use crate::proxy::routing::Routing;
 

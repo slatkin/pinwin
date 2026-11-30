@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use super::locked;
+use crate::locked;
 use crate::name::PanelName;
 
 /// The queue depth of one subscriber (D12): deep enough for a burst of panel

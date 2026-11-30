@@ -18,9 +18,9 @@ use super::{Bus, Event};
 use crate::config::Config;
 use crate::daemon::connection;
 use crate::daemon::lifetime::Lifetime;
-use crate::daemon::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
 use crate::ipc::{LineReader, MAX_LINE, Request, read_line, write_line};
 use crate::name::PanelName;
+use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
 
 /// How long a test connection waits for one step. A test that has to time
 /// out a client pays this, not the production wait.

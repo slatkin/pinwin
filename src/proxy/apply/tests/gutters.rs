@@ -12,10 +12,10 @@ use std::time::Duration;
 
 use super::super::{geometry_of, needs_new_app_size};
 use super::{notes, output, planned, routing, settings};
-use crate::daemon::events::{Bus, Event};
-use crate::daemon::panel::PanelReply;
+use crate::bus::{Bus, Event};
 use crate::geometry::{Geometry, GutterChange, Gutters, HeldGap, Margins};
 use crate::ipc::{ErrorKind, Request};
+use crate::panel::PanelReply;
 
 /// `set-gutters` changes the gutters a request names and keeps the rest as
 /// one plan with the new margins, and it never animates, even when the

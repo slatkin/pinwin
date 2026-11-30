@@ -34,8 +34,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
 
-use crate::cli::Amount;
 use crate::config::{Keyboard, Layer, PanelOptions};
+use crate::geometry::Amount;
 use crate::geometry::{Edge, GutterChange, ReserveMode, Size};
 use crate::name::PanelName;
 

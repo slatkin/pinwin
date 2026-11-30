@@ -3,13 +3,13 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 use super::{Plan, app_size, needs_new_app_size, plan_change, resize_size};
-use crate::cli::Amount;
+use crate::bus::{Bus, Event};
 use crate::config::{Layer, PanelSettings};
-use crate::daemon::events::{Bus, Event};
-use crate::daemon::panel::PanelReply;
+use crate::geometry::Amount;
 use crate::geometry::{Edge, Gutters, OutputSize, ReserveMode, Size};
 use crate::ipc::{ErrorKind, Request};
 use crate::name::PanelName;
+use crate::panel::PanelReply;
 use crate::proxy::dock::size::DockDecision;
 use crate::proxy::routing::Routing;
 

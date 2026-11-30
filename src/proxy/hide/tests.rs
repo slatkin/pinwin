@@ -11,11 +11,11 @@ use wl_proxy::protocols::wayland::wl_buffer::WlBuffer;
 use wl_proxy::state::State;
 
 use super::{Attach, Hidden};
+use crate::bus::{Bus, Event};
 use crate::config::PanelSettings;
-use crate::daemon::events::{Bus, Event};
-use crate::daemon::panel::PanelReply;
 use crate::ipc::Request;
 use crate::name::PanelName;
+use crate::panel::PanelReply;
 use crate::proxy::buffers::{PanelBuffers, Release};
 use crate::proxy::routing::Routing;
 

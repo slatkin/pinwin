@@ -17,7 +17,7 @@ use wl_proxy::protocols::xdg_shell::xdg_toplevel::{XdgToplevel, XdgToplevelHandl
 
 use super::ring;
 use super::routing::Routing;
-use crate::daemon::panel::AppId;
+use crate::panel::AppId;
 
 /// Whether `toplevel` is the panel's window (D5): only the slot's toplevel
 /// carries a handler, a passed-through window uses the default forward path,

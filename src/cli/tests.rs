@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::config::{FocusRing, Keyboard, Layer, Rgb};
-use crate::geometry::Edge;
+use crate::geometry::{Amount, Edge, Size};
 use std::num::NonZeroU32;
 
 fn os(raw: &[&str]) -> Vec<OsString> {

@@ -18,8 +18,8 @@ use std::fmt;
 use std::os::unix::ffi::OsStrExt;
 use std::str::FromStr;
 
-use crate::config::{InvalidValue, PanelOptions, parse_digits};
-use crate::geometry::{GutterChange, ReserveMode, Size};
+use crate::config::{PanelOptions, parse_digits};
+use crate::geometry::{GutterChange, ReserveMode};
 use crate::ipc::Request;
 use crate::name::PanelName;
 
@@ -47,10 +47,6 @@ pub const SUBCOMMANDS: [&str; 18] = [
     "quit",
     "reload",
 ];
-
-/// The forms a `resize` amount accepts (spec "Size values": "A `resize`
-/// amount SHALL use the same forms with a sign").
-const SIGNED_SIZE: &str = "a signed size such as -40px or +10%";
 
 /// What the command line asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,72 +98,6 @@ impl Run {
     #[must_use]
     pub fn command(&self) -> &[OsString] {
         &self.command
-    }
-}
-
-/// A relative size change for `pinwin resize`: the magnitude uses the size
-/// grammar and the sign sets the direction, so `-40px` shrinks by 40 pixels
-/// and `+10%` grows by ten percent (spec "Size values").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Amount {
-    sign: Sign,
-    size: Size,
-}
-
-/// The direction of a [`Amount`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sign {
-    Grow,
-    Shrink,
-}
-
-impl Amount {
-    /// A growing change of `size`: the wire's positive form and the `+` of
-    /// the command line (spec "Size values").
-    #[must_use]
-    pub const fn grow(size: Size) -> Self {
-        Self {
-            sign: Sign::Grow,
-            size,
-        }
-    }
-
-    /// A shrinking change of `size`: the wire's negative form and the `-` of
-    /// the command line (spec "Size values").
-    #[must_use]
-    pub const fn shrink(size: Size) -> Self {
-        Self {
-            sign: Sign::Shrink,
-            size,
-        }
-    }
-
-    /// The magnitude, in the same forms as a size.
-    #[must_use]
-    pub const fn size(self) -> Size {
-        self.size
-    }
-
-    /// Whether the change removes length; without it the change adds.
-    #[must_use]
-    pub const fn shrinks(self) -> bool {
-        matches!(self.sign, Sign::Shrink)
-    }
-}
-
-impl FromStr for Amount {
-    type Err = InvalidValue;
-
-    fn from_str(raw: &str) -> Result<Self, Self::Err> {
-        let (sign, magnitude) = match raw.as_bytes().first() {
-            Some(b'+') => (Sign::Grow, &raw[1..]),
-            Some(b'-') => (Sign::Shrink, &raw[1..]),
-            _ => return Err(InvalidValue::new(raw, SIGNED_SIZE)),
-        };
-        let Ok(size) = magnitude.parse::<Size>() else {
-            return Err(InvalidValue::new(raw, SIGNED_SIZE));
-        };
-        Ok(Self { sign, size })
     }
 }
 

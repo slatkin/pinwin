@@ -36,7 +36,7 @@ use super::ring::ClientWlSeat;
 use super::routing::{ClientXdgSurface, Routing};
 use super::syncobj::ClientSyncobjManager;
 use super::viewport::{ClientFractionalScaleManager, ClientWpViewporter};
-use crate::daemon::panel::AppId;
+use crate::panel::AppId;
 
 /// The global name the proxy's synthetic decoration manager is announced
 /// under (D5): a compositor's global names start at 1, so the app's bind of
