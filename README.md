@@ -6,9 +6,11 @@ via a transparent reservation surface, and animates the panel's width between
 layouts. It runs on any Wayland compositor that offers the layer-shell
 protocol, on a direct Wayland client with no toolkit.
 
-pinwin is a single Rust crate: `src/main.rs` is the `pinwin` binary. One
-daemon owns every panel on a Wayland display; `pinwin run` starts an app in a
-panel and the client subcommands control the daemon.
+pinwin is a single Rust crate: the `pinwin` binary is a thin facade over its
+library. One daemon owns every panel on a Wayland display; `pinwin run`
+starts an app in a panel and the client subcommands control the daemon. The
+same library, built with the `embed` feature, runs one panel inside an
+application's own process; see "Embedding pinwin as a library".
 
 ## Install
 
@@ -278,22 +280,33 @@ creates nothing.
 
 ## Architecture
 
-`src/main.rs` is the `pinwin` binary: it dispatches `run`, `daemon` and the
-client subcommands, and runs the daemon in the foreground. `src/cli.rs` is the
-hand-written command-line parser; `src/name.rs` holds the panel name rules;
-`src/config.rs` reads the config file. `src/ipc.rs`, with `src/ipc/options.rs`
-and `src/ipc/client.rs`, is the wire format, the run options and the client.
-`src/fd.rs` is the raw descriptor helpers the daemon, the proxy and the client
-share. `src/daemon.rs` owns the daemon socket, and `src/daemon/` holds the
-registry, the panel handles, the event bus, the connections, the `create`
-request, the lifetime, the daemon spawn and the readiness pipe. `src/proxy.rs`
-is the panel thread and `src/proxy/` holds the window routing, the dock, the
-reserve surface, popups, decorations, the keyboard modes, hide and show, the
-focus ring, the width tween, the viewport and buffer composition, the commit
-coordinator, the output tracking and the panel lifetime. `src/tray.rs` is the
+The crate is one library with a thin binary: `src/lib.rs` holds every module
+declaration behind the features, `src/main.rs` only hands the process to
+`pinwin::binary::cli_main()`, and `src/binary.rs` is the `pinwin` binary: it
+dispatches `run`, `daemon` and the client subcommands, and runs the daemon in
+the foreground. `src/cli.rs` is the hand-written command-line parser;
+`src/name.rs` holds the panel name rules; `src/config.rs` reads the config
+file and `src/settings.rs` holds the resolved settings the daemon and the
+embed host share. `src/ipc.rs`, with `src/ipc/options.rs`,
+`src/ipc/panel.rs` and `src/ipc/client.rs`, is the wire format, the run
+options, the request-to-command split and the client. `src/fd.rs` is the raw
+descriptor helpers the daemon, the proxy and the client share.
+`src/daemon.rs` owns the daemon socket, and `src/daemon/` holds the
+registry, the connections, the `create` request, the lifetime, the daemon
+spawn and the readiness pipe; `src/panel.rs` is the handle on one panel
+thread and `src/bus.rs` the event bus, both shared with the embed host.
+`src/proxy.rs` is the panel thread and `src/proxy/` holds the panel start
+for the daemon and for the embed host, the explicit upstream connect, the
+shared output-size cell, the window routing, the dock, the reserve surface,
+popups, decorations, the keyboard modes, hide and show, the focus ring, the
+width tween, the viewport and buffer composition, the commit coordinator,
+the output tracking and the panel lifetime. `src/embed.rs` is the
+in-process embedding API behind the `embed` feature. `src/tray.rs` is the
 tray icon, and `src/run.rs` is the exec that becomes the app.
-`src/geometry.rs` is the display-free geometry core, `src/anim.rs` eases the
-width and `src/guard.rs` is the panic guard.
+`src/geometry.rs` is the display-free geometry core, with
+`src/geometry/amount.rs` the relative resize; `src/control.rs` is the typed
+panel vocabulary; `src/anim.rs` eases the width and `src/guard.rs` is the
+panic guard.
 
 The behaviour specs live in `openspec/specs/pinwin-panel/spec.md`,
 `openspec/specs/panel-control/spec.md` and
@@ -305,6 +318,57 @@ rewrite's are in
 `openspec/changes/archive/2026-10-07-replace-gtk-with-wayland/design.md`, and
 this app host's are in
 `openspec/changes/archive/2026-10-18-replace-terminal-with-app-host/design.md`.
+
+## Embedding pinwin as a library
+
+The same crate builds a library for applications that want one panel in
+process: the application links pinwin, starts a panel on its own Wayland
+connection, and docks one of its own windows as the panel. There is no
+daemon, no socket file and no second process.
+
+```toml
+[dependencies]
+pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.0",
+           default-features = false, features = ["embed"] }
+```
+
+The crate has two feature flags: `daemon` is the default and builds the
+`pinwin` binary with everything it needs; `embed` is the in-process panel
+host of this section. A build with `default-features = false` and
+`features = ["embed"]` compiles neither the daemon, the command line nor
+the tray, and carries neither serde, TOML nor ksni.
+
+`embed::Host::start(display)` connects to the named Wayland display — a
+socket name, a name joined to `XDG_RUNTIME_DIR`, or an absolute socket
+path; it reads neither `WAYLAND_DISPLAY` nor `WAYLAND_SOCKET` — and
+returns the host together with the `UnixStream` the host's own Wayland
+connection must use. The panel is fixed to the overlay layer, on-demand
+keyboard focus and the compositor's choice of output, and it starts shown.
+`open_panel` arms the capture with a `PanelOptions` — the edge, the size
+in pixels, the reserve mode, the focus ring, all four gutters and an
+optional tween duration — and docks the host's next new window;
+`set_size`, `set_edge`, `set_gutters` and `set_reserve` change a docked
+panel live, as the daemon's commands do; `output_size` reports the panel's
+output without a round trip to the panel.
+
+Pinning and unpinning recreate the window. Arming captures only the next
+toplevel the host creates: a window that already exists, or that was
+created while the capture was disarmed, is passed through upstream and
+never docks. `release_panel` only disarms the capture; a docked window
+stays a panel until the host destroys it. So a host pins by arming the
+capture and creating a new window, and unpins by disarming, destroying its
+window and creating a new one; no call converts a docked window back to a
+floating one in place.
+
+Every host call validates its values, sends one command to the panel
+thread and waits a bounded time for the answer; no call exits the process,
+and an internal failure of the panel machinery is reported as
+`PanelError::Internal` instead of crossing the API. Dropping the host ends
+the panel within one tick.
+
+pinwin is licensed GPL-3.0-or-later. Linking it into a program joins the
+two into one combined work, so a downstream that uses the embed library
+must licence that program under GPL-3.0-or-later or a compatible licence.
 
 ## Known limits
 

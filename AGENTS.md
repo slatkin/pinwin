@@ -13,13 +13,31 @@ authorize changes here.
 
 ## Project Structure & Module Organization
 
-pinwin is one Rust crate that builds the `pinwin` binary; the build is
-Cargo only. The `replace-terminal-with-app-host` change, archived under
+pinwin is one Rust crate that builds the `pinwin` binary and the `pinwin`
+library; the build is Cargo only. The `replace-terminal-with-app-host`
+change, archived under
 `openspec/changes/archive/2026-10-18-replace-terminal-with-app-host/`,
-removed the terminal, the renderer and the library API, so the crate is
-binary-only now and every row of its tasks is landed.
+removed the terminal, the renderer and the first library API, and every row
+of its tasks is landed. The `add-embed-library` change re-added a library:
+every module compiles in `src/lib.rs` behind the crate features, the binary
+is a thin facade over it, and the `embed` feature exposes an in-process
+panel host whose design decisions are
+`openspec/changes/add-embed-library/design.md` (DE1–DE11), cited in code as
+`add-embed-library DE<n>`.
 
-- `src/main.rs` — the `pinwin` binary (row 5.6, D2, D12, D15): the
+- `src/lib.rs` — the library: every module declaration and the feature
+  gating (add-embed-library DE5, row 1.1). `daemon` (default) compiles the
+  daemon cluster — `binary`, `cli`, `config`, `daemon`, `ipc`, `run` and
+  `tray` — with its serde, serde_json, toml and ksni dependencies; `embed`
+  compiles `embed`. The shared core — `bus`, `control`, `fd`, `geometry`,
+  `guard`, `name`, `panel`, `proxy` and `settings` — compiles under either
+  feature, so an embed build carries none of the daemon dependencies. It
+  also holds the `locked` mutex helper the daemon's and the panel's threads
+  share.
+- `src/main.rs` — the `pinwin` binary's thin facade (add-embed-library DE5,
+  row 1.1): `main` hands the process to `pinwin::binary::cli_main()` and
+  compiles no module of its own.
+- `src/binary.rs` — the `pinwin` binary (row 5.6, D2, D12, D15): the
   subcommand dispatch. `pinwin daemon` binds the display's socket, reads the
   config file, opens the signalfd before any thread and runs the accept loop;
   the client subcommands send one request, print the reply (`status` its JSON
@@ -41,16 +59,16 @@ binary-only now and every row of its tasks is landed.
   whole numbers of pixels, `daemon`, and one client subcommand for each
   daemon request, the `set-gutters` command with its `--top`, `--bottom`,
   `--left` and `--right` among them. It produces the command value and the
-  `PanelOptions` of the config file and opens no socket. `src/main.rs`
-  compiles it and dispatches its commands; its unit tests are
-  `src/cli/tests.rs`.
+  `PanelOptions` of the config file and opens no socket. The library
+  compiles it and `src/binary.rs` dispatches its commands; its unit tests
+  are `src/cli/tests.rs`.
 - `src/fd.rs` — the raw descriptors the daemon, the proxy and the client
   share (D12): the one `poll` wait, which takes `None` for an endless wait,
   retries `EINTR` with the time left against its deadline and returns a real
   poll error as an error (spec "Command-line exit codes"), and `owned_fd`,
   the one unsafe place a C call's fresh descriptor becomes an `OwnedFd`, so
   the eventfd, the signalfd, the memfd and the pidfd constructors cannot
-  drift apart. `src/main.rs` compiles it; its tests are `src/fd/tests.rs`.
+  drift apart. The library compiles it; its tests are `src/fd/tests.rs`.
 - `src/ipc.rs` — the daemon's wire format (D13): the request enum with one
   variant for each client subcommand and the `create` request `pinwin run`
   sends (D2), with its `show_existing` flag absent when false (D6), the
@@ -60,8 +78,15 @@ binary-only now and every row of its tasks is landed.
   marker for a panel that was already there and its status reply's panel
   fields (spec "Status", "Run an app in a panel", "Show an existing
   panel"), the 64 KiB request line with a bounded reader that keeps the
-  lines behind the one it returns, and the wire types. `src/main.rs`
+  lines behind the one it returns, and the wire types. The daemon feature
   compiles it; its unit tests are `src/ipc/tests.rs`.
+- `src/ipc/panel.rs` — the split of a parsed request into the panel it
+  names and the typed `control::Command` that panel carries out
+  (add-embed-library DE3): `Request::into_panel_command` hands back every
+  panel-addressed variant as `(PanelName, Command)` with the name stripped,
+  and returns a daemon-owned verb (`create`, `subscribe`, `quit`, `reload`)
+  or a nameless `status` unchanged, so the daemon routes those itself and
+  the panel channel never carries names.
 - `src/ipc/requests.rs` — the typed builders of a checked-shape request line
   (D13): one function for each family of request variants, each parsing its
   own fields with the config file's grammar, so `Request::parse`'s
@@ -85,19 +110,20 @@ binary-only now and every row of its tasks is landed.
   and not empty, with a relative path refused as an error that names the
   variable, and otherwise the display's path, tagged with the source so
   `pinwin run` knows whether it may start a daemon. `bind_from_env` never
-  reads `PINWIN_SOCKET`, so `pinwin daemon` binds the display's socket. It
-  also holds the mutex helper the daemon's threads share. `src/main.rs`
-  compiles it for `pinwin daemon`.
-- `src/daemon/panel.rs` — the daemon's handle on one panel thread (D12): the
-  command channel, the eventfd that wakes the panel's poll loop, the panel
-  request and reply types and the bounded wait for the answer. A panel that
-  does not answer makes its request fail with error kind `internal`.
+  reads `PINWIN_SOCKET`, so `pinwin daemon` binds the display's socket. The
+  daemon feature compiles it for `pinwin daemon`.
+- `src/panel.rs` — the handle on one panel thread (D12, add-embed-library
+  row 1.3): the command channel the daemon and the embed host share, the
+  eventfd that wakes the panel's poll loop, the panel request and reply
+  types and the bounded wait for the answer. A panel that does not answer
+  makes its request fail with error kind `internal`. Display-free, so a
+  plain test thread stands in for a panel.
 - `src/daemon/registry.rs` — the registry of panels and the routing of a
   decoded `ipc::Request` to the panel it names (D12): a unique name, the
   start order a status reply lists, every panel command, the status reply
   of all panels or one, and the removal that frees a name or clears every
-  panel for `quit`. `src/main.rs` compiles it; its tests with a stand-in
-  panel thread are in `src/daemon/tests.rs`.
+  panel for `quit`. The daemon feature compiles it; its tests with a
+  stand-in panel thread are in `src/daemon/tests.rs`.
 - `src/daemon/spawn.rs` — the daemon `pinwin run` starts when none answers
   (row 7.2, D12, spec "Run starts the daemon"): the double fork that leaves
   the `pinwin daemon` process in a new session with its three standard
@@ -106,25 +132,26 @@ binary-only now and every row of its tasks is landed.
   readiness pipe whose write end only the daemon keeps, and the bounded read
   of the single `R` byte or the daemon's error message. Two starts that race
   are settled by the daemon socket's bind; the loser reports readiness too
-  and exits 0, and both `run` calls use the winner. `src/main.rs` compiles
-  it.
+  and exits 0, and both `run` calls use the winner. The daemon feature
+  compiles it.
 - `src/daemon/ready.rs` — the readiness pipe of `pinwin run` (row 7.5, D12,
   spec "Run starts the daemon"): the close-on-exec pipe the parent creates and
   the daemon adopts from `PINWIN_READY_FD`, accepting only an inherited pipe
   above the three standard streams, and the one `R` byte or error message it
   writes. A manual `pinwin daemon` has no pipe and behaves as before.
-- `src/daemon/events.rs` — the daemon's event bus (spec "Event stream", D12):
-  the `Event` kinds a panel publishes (added, removed, shown, hidden and
-  geometry changed, each naming the panel), one bounded queue for each
-  subscriber, and the publish that never waits and closes a subscriber whose
-  queue is full (spec "Slow subscriber"). Its tests are
-  `src/daemon/events/tests.rs`.
+- `src/bus.rs` — the event bus (spec "Event stream", D12, add-embed-library
+  row 1.3): the typed `Event` kinds a panel publishes (added, removed,
+  shown, hidden and geometry changed, each naming the panel), one bounded
+  queue for each subscriber, and the publish that never waits and closes a
+  subscriber whose queue is full (spec "Slow subscriber"). Serde-free: the
+  JSON lines are built in the daemon-gated ipc code. Its tests are
+  `src/bus/tests.rs`.
 - `src/daemon/connection.rs` — one IPC connection (D12, D13): the bounded
   request read, the reply write, the `subscribe` stream that writes one
   event line after the success reply until the client closes it or falls
   behind (spec "Event stream", "Silent client"), and the daemon-owned
   `create`, `quit` and `reload` requests, whose replies it writes before the
-  new panel, the end of the daemon or the config change. `src/main.rs`
+  new panel, the end of the daemon or the config change. The daemon feature
   compiles it. The `create` arm (row 7.1, D2, spec "Run an app in a
   panel") resolves the new panel's settings from the run options, the
   config file and the built-in defaults, starts the panel thread for the
@@ -157,15 +184,16 @@ binary-only now and every row of its tasks is landed.
   reserve, built from the registry's status reply when the menu opens and
   after each action; and the menu actions that send the same `ipc::Request`
   through the registry the IPC routes to and call `Lifetime::quit` for "Quit
-  pinwin". `src/main.rs` compiles it. A lifetime a test builds never enables
-  the tray, so its stand-in panels cannot reach a real session bus; the
+  pinwin". The daemon feature compiles it. A lifetime a test builds never
+  enables the tray, so its stand-in panels cannot reach a real session bus; the
   no-session-bus path runs through the real binary in
   `tests/command_line_ipc.rs`, and the menu model's tests are
   `src/tray/tests.rs`.
 - `src/name.rs` — the panel name rules (spec "Panel names"): the validated
   `PanelName` of 1..=64 characters from `[A-Za-z0-9_-]`, the default name
   taken from the command's file name, and the two name errors. `src/cli.rs`
-  uses it; its unit tests are inline in the module.
+  uses it, and the embed host uses it for its one fixed internal name
+  (DE10); its unit tests are inline in the module.
 - `src/config.rs` — the config file (spec "Config file" and "Panel settings
   and precedence", D13): the `[daemon]`, `[panel.defaults]` and
   `[panel.<name>]` tables, the setting grammar the run options share, the
@@ -173,8 +201,20 @@ binary-only now and every row of its tasks is landed.
   each `--gutter-*` option takes as the other settings do, plus
   the path rule of `$XDG_CONFIG_HOME/pinwin/config.toml` (default
   `~/.config/pinwin/config.toml`). `src/cli.rs` parses the run options with
-  the same grammar and `src/main.rs` reads the file; its unit tests are
+  the same grammar and the daemon reads the file; its unit tests are
   `src/config/tests.rs`.
+- `src/settings.rs` — the resolved settings of one panel and the value
+  types they are made of (add-embed-library DE4, row 2.1): `PanelSettings`,
+  `Layer`, `Keyboard`, `FocusRing` and `Rgb`. Pure and serde-free: the file
+  grammar (`FromStr`), the TOML tables and the precedence merge stay in
+  `config.rs`, which produces `settings::PanelSettings`; the embed host
+  builds one from its `PanelOptions`.
+- `src/control.rs` — the typed vocabulary the daemon and its panels share
+  (add-embed-library DE3, row 2.2): the `Command` enum stripped of panel
+  names and serde derives, plus `ErrorKind`, `ErrorReply` and `PanelStatus`.
+  The wire spelling lives in `ipc`; the embed-only `ArmCapture` and
+  `DisarmCapture` variants (DE11) compile for `embed` only and are commands
+  the daemon never sends.
 - `src/geometry.rs` — the display-free geometry core: `Edge`, `Size` (pixels
   or percent), `Gutters` with its four per-edge accessors, the partial
   `GutterChange` a `set-gutters` request carries with the merge that applies
@@ -182,14 +222,23 @@ binary-only now and every row of its tasks is landed.
   layer-surface anchors, margins and size, the reserved strip and the held
   gap (D9), whose strip follows an animation only when the panel pushed
   before the change, and whose `none` mode zeroes the held strip at start
-  and on every apply. `src/main.rs` compiles it; the option parser, the apply
+  and on every apply. The library compiles it; the option parser, the apply
   path and the reserve surface are its users.
+- `src/geometry/amount.rs` — the relative size change `pinwin resize`
+  applies (row 1.2): the signed `Amount` the CLI and the IPC share, moved
+  out of `cli.rs` because the apply path consumes it far from the command
+  line. Daemon-only: an embedded panel has no resize command.
 - `src/proxy.rs` — the panel thread (D1, D2, D3, D5, D12): one wl-proxy
   `State` with its acceptor, the loop that polls the state's `poll_fd`, the
-  command eventfd and the app's pidfd, the pass-through dispatch under the
+  command eventfd and the app's optional pidfd (DE7: an embed panel has no
+  process to watch), the pass-through dispatch under the
   shared panic guard, the end rule (the app exited and no connection is
-  left, or the daemon dropped the handle), and `spawn`, which row 7.1 calls
-  for the display the app sets in `WAYLAND_DISPLAY`; it registers the panel's
+  left, or the daemon dropped the handle, or an embed host dropped the
+  command channel), and `spawn`, which `src/proxy/start.rs` calls for the
+  daemon — for the display the app sets in `WAYLAND_DISPLAY` — and
+  `src/proxy/embed.rs` calls for an embed host on the socketpair the host
+  connects; the slot capture (DE11) is armed at birth for the daemon and
+  armed or disarmed at run time by the embed-only capture commands; it registers the panel's
   handle under its name before the thread serves anything, so a refused
   duplicate name ends the new thread without touching the existing panel.
   Row 6.2 adds the window routing (D4) and the slot
@@ -202,8 +251,35 @@ binary-only now and every row of its tasks is landed.
   app's window. Row 6.6 adds the live apply of the layout commands, which
   `src/proxy/apply.rs` owns. Row 7.3 gives the panel lifetime its own module
   (`src/proxy/lifetime.rs`) and frees a slot whose connection went away
-  (`src/proxy/window.rs`). `src/main.rs`
+  (`src/proxy/window.rs`). The library
   compiles it; its tests are `src/proxy/tests.rs`.
+- `src/proxy/start.rs` — the daemon's panel start (row 4.4, D2, D12): the
+  handle `spawn` returns to the daemon, the panel thread's shared
+  construction under the panic guard, and the report of the panel's end.
+  The daemon path keeps the default state builder, which reads
+  `WAYLAND_DISPLAY` and `WAYLAND_SOCKET` as before.
+- `src/proxy/embed.rs` — the embed host's panel start (add-embed-library
+  DE6, DE7, DE8, rows 4.4 and 6.1): the connected upstream the host hands
+  in, `connect` over the display name, the panel thread that builds the
+  panel on a socketpair and serves it under the panic guard, the
+  `install_client` path that stands the host's connection up without an
+  acceptor (DE8), and the `Handle` the host's calls travel on. The panel
+  ends when the host drops its handle (the command channel closes) or the
+  upstream dies; there is no pidfd (DE7).
+- `src/proxy/upstream.rs` — the explicit upstream connect (DE6, row 4.4):
+  the embed host names the display it connects to, and this module opens
+  that socket itself and hands the fd to wl-proxy's
+  `StateBuilder::with_server_fd`. Neither `WAYLAND_DISPLAY` nor
+  `WAYLAND_SOCKET` is read; `XDG_RUNTIME_DIR` is read only to join a
+  relative display name, and a path longer than `sun_path` allows is
+  refused by name.
+- `src/proxy/size_cell.rs` — the shared output-size cell (DE9, row 4.5):
+  one `AtomicU64` packed as `width << 32 | height`, zero meaning unknown,
+  that the panel thread stores once per loop pass and an embedder reads
+  through `Host::output_size` with no round trip to the loop. The write is
+  eventually consistent with the routing's answer, which is the contract
+  the cell gives an embedder; a read never blocks and adds no wake
+  plumbing.
 - `src/proxy/lifetime.rs` — the panel's lifetime (row 7.3, D3, spec "Panel
   lifetime follows the app"): the pure end rule (the app's process exited
   and no Wayland connection is left), which covers an app that exits, one
@@ -312,8 +388,8 @@ binary-only now and every row of its tasks is landed.
   "Wayland layer-shell is required"): a throwaway `State` reads the
   compositor's globals in one roundtrip and `has_layer_shell` decides over
   their names, so a compositor that lacks `zwlr_layer_shell_v1` exits 1
-  before any panel exists. `src/main.rs` calls it in the daemon start path,
-  before the socket bind.
+  before any panel exists. `src/binary.rs` calls it in the daemon start
+  path, before the socket bind.
 - `src/proxy/tween.rs` — the animated width transition (row 10.1, D8): the
   pure grow/shrink state machine (`Phase`, `Step`, `Frame`) that crops a
   shrink's wide buffer down each frame and yields each frame's visible
@@ -435,10 +511,22 @@ binary-only now and every row of its tasks is landed.
   absolute daemon socket path, and the `exec` that keeps the process ID the
   daemon watches. Its test checks the hand-over without replacing the test
   process (`src/run/tests.rs`).
+- `src/embed.rs` — the in-process embedding API (add-embed-library DE10,
+  row 5.1, `feature = "embed"` only): `Host::start(display)` connects to
+  the named display, starts one panel on a socketpair and returns the host
+  plus the `UnixStream` the host's Wayland client connects to;
+  `open_panel`/`release_panel` arm and disarm the capture (DE1, DE2);
+  `set_size`, `set_edge`, `set_gutters` and `set_reserve` are the layout
+  calls; `output_size` reads the shared cell (DE9). `PanelOptions`,
+  `Reserve`, `PanelError` and `StartError` are the public types. Fixed
+  internally: the overlay layer, on-demand keyboard, the compositor's
+  choice of output, a shown panel and the one internal name `embed`. Each
+  call validates, sends one command and waits a bounded time; no call exits
+  the process, and every method runs under the shared panic guard.
 - `src/anim.rs` — the animated width transition's easing and per-tick step,
   which the proxy's tween machine (row 10.1, D8) runs.
-- `src/guard.rs` — the shared panic guard. `src/main.rs` compiles it now
-  that the panel thread guards its loop under it.
+- `src/guard.rs` — the shared panic guard. The library compiles it; the
+  panel thread guards its loop under it.
 
 `openspec/specs/pinwin-panel/spec.md`, `openspec/specs/panel-control/spec.md`
 and `openspec/specs/panel-tray/spec.md` are the behaviour specs.
@@ -492,12 +580,13 @@ path and command arguments where expansion should remain one argument. Keep
 comments focused on niri, Wayland or timing behaviour that is not obvious
 from the code, and keep D-number references pointing at the design they came
 from (an archived change: `port-to-rust`, `replace-gtk-with-wayland` or
-`replace-terminal-with-app-host`).
+`replace-terminal-with-app-host`; the embed library change:
+`add-embed-library`).
 
 ## Testing Guidelines
 
-Run `cargo nextest run` after any change. The binary crate compiles every
-module, so `cargo nextest run --bin pinwin` runs the module tests in place:
+Run `cargo nextest run` after any change. The library compiles every
+module, so `cargo nextest run --lib` runs the module tests in place:
 the geometry core's unit tests in `src/geometry/tests.rs` — the spec's
 docking, gutter, reserve, held-gap, validation and size scenarios — the
 three tests in `src/name.rs`, which cover the name rules (spec "Default
@@ -530,7 +619,7 @@ the registry and routing (D12) with a test thread in the panel's place: the
 eventfd wake, "Unknown panel", "Duplicate name", "Name is free again",
 "Status of all panels", "Status of one panel" and a panel that does not
 answer (error kind `internal` after a short wait, not the production one),
-and the event-stream tests in `src/daemon/events/tests.rs`, which cover the
+and the event-stream tests in `src/bus/tests.rs`, which cover the
 bus and `serve` over a socket pair with a stand-in panel that publishes
 events: "Toggle events" (a `hidden` then a `shown` event, and the
 subscriber's queue freed when its client closes), "Slow subscriber" (a
@@ -557,7 +646,7 @@ stand-in panel threads and no compositor, the panel-lifetime tests in
 "App never connects", "App hands off to a running copy" and "Launcher
 process forks") and the pidfd's exit report from a short-lived child
 process; `a_panel_announces_its_add_and_end` in
-`src/daemon/events/tests.rs` covers the added and removed events that row
+`src/bus/tests.rs` covers the added and removed events that row
 7.3 wires; and the pure slot tests in
 `src/proxy/slot.rs` cover the D4 rule: "First window", "Window comes back",
 "Dialog", "Passed-through window stays" and "Empty panel shows nothing", the
