@@ -58,11 +58,11 @@ per-instance user approval.
 
 ## Unit 4 — Decouple the panel thread
 
-- [ ] 4.1 Make `Panel`'s pidfd `Option`; daemon always passes `Some`. End rule:
+- [x] 4.1 Make `Panel`'s pidfd `Option`; daemon always passes `Some`. End rule:
   no watched process → end only on channel disconnect or upstream death.
-- [ ] 4.2 Extract `install_client` from `PanelState::new_client` into a free
+- [x] 4.2 Extract `install_client` from `PanelState::new_client` into a free
   function both the acceptor path and a socketpair path can call.
-- [ ] 4.3 Split `Panel::open` into shared construction, daemon acceptor setup,
+- [x] 4.3 Split `Panel::open` into shared construction, daemon acceptor setup,
   and embed socketpair-client setup.
 - [ ] 4.4 Add the explicit upstream connect: manual Unix socket connect from a
   display input (XDG_RUNTIME_DIR join, sun_path limit) + wl-proxy
