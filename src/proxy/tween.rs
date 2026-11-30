@@ -50,7 +50,6 @@ use super::compose::Fraction;
 
 mod drive;
 
-#[cfg(feature = "daemon")]
 pub(super) use drive::stop;
 pub(super) use drive::{Slot, advance, is_running, on_app_commit, start};
 

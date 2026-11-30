@@ -56,19 +56,15 @@ use wl_proxy::protocols::wayland::wl_surface::WlSurface;
 
 use super::buffers::{PanelBuffers, Release, forward_destroy};
 use super::commit::PanelSurfaceCommits;
-#[cfg(feature = "daemon")]
 use super::mapping::{anchor_of, keyboard_of};
-#[cfg(feature = "daemon")]
 use super::ring;
 use super::routing::Routing;
 use super::syncobj::Points;
+use crate::bus::Bus;
 #[cfg(feature = "daemon")]
-use crate::bus::{Bus, Event};
-#[cfg(feature = "daemon")]
+use crate::bus::Event;
 use crate::control::Command;
-#[cfg(feature = "daemon")]
 use crate::name::PanelName;
-#[cfg(feature = "daemon")]
 use crate::panel::PanelReply;
 
 /// The state the panel's hidden flag and the buffers it hides (D6): kept in
@@ -458,42 +454,59 @@ impl fmt::Debug for BufferRelease {
     }
 }
 
+/// The visible change a hide or show made (spec "Event stream").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Visibility {
+    Shown,
+    Hidden,
+}
+
 /// The answer to `toggle`, `show` and `hide` (spec "Panel commands"): the
 /// state machine is here, the surface work goes through the commit
-/// coordinator. `None` for every other request, which the caller answers.
-#[cfg(feature = "daemon")]
+/// coordinator. A visible change is published by [`publish`], which the daemon
+/// reports on its bus and an embedded panel drops. `None` for every other
+/// request, which the caller answers.
 pub(super) fn answer(
     routing: &Rc<Routing>,
     command: &Command,
     panel: &PanelName,
     bus: &Bus,
 ) -> Option<PanelReply> {
-    match command {
-        Command::Toggle => Some(toggle(routing, panel, bus)),
-        Command::Show => Some(show(routing, panel, bus)),
-        Command::Hide => Some(hide(routing, panel, bus)),
-        _ => None,
+    let change = match command {
+        Command::Toggle if routing.hidden.is_hidden() => show(routing),
+        Command::Toggle | Command::Hide => hide(routing),
+        Command::Show => show(routing),
+        _ => return None,
+    };
+    if let Some(change) = change {
+        publish(change, panel, bus);
     }
+    Some(PanelReply::Done)
 }
 
-/// `toggle` hides a shown panel and shows a hidden one (spec "Hide", "Show a
-/// hidden panel").
+/// Publishes a visible change of `panel` on the daemon's bus (spec "Event
+/// stream").
 #[cfg(feature = "daemon")]
-fn toggle(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
-    if routing.hidden.is_hidden() {
-        show(routing, panel, bus)
-    } else {
-        hide(routing, panel, bus)
-    }
+pub(super) fn publish(change: Visibility, panel: &PanelName, bus: &Bus) {
+    let panel = panel.clone();
+    bus.publish(&match change {
+        Visibility::Shown => Event::Shown { panel },
+        Visibility::Hidden => Event::Hidden { panel },
+    });
 }
+
+/// The embedded build has no subscriber, so a visible change publishes no
+/// event (add-embed-library DE10).
+#[cfg(not(feature = "daemon"))]
+pub(super) fn publish(_change: Visibility, _panel: &PanelName, _bus: &Bus) {}
 
 /// Hides a shown panel (spec "Hide", "Hide releases the reservation"): the
-/// surface commits a null buffer, the reserve's zone moves to zero, and the
-/// event goes out once. A hidden panel is unchanged (spec "Panel commands").
-#[cfg(feature = "daemon")]
-fn hide(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
+/// surface commits a null buffer, the reserve's zone moves to zero, and a
+/// running size change ends at its target. A hidden panel is unchanged (spec
+/// "Panel commands"), so the return is `None`.
+fn hide(routing: &Rc<Routing>) -> Option<Visibility> {
     if routing.hidden.is_hidden() {
-        return PanelReply::Done;
+        return None;
     }
     // D8: a hide ends a running tween at its target before the panel unmaps.
     super::tween::stop(routing);
@@ -515,10 +528,7 @@ fn hide(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
             }
         }));
     }
-    bus.publish(&Event::Hidden {
-        panel: panel.clone(),
-    });
-    PanelReply::Done
+    Some(Visibility::Hidden)
 }
 
 /// Shows a hidden panel (spec "Show a hidden panel", "Size untouched"): the
@@ -528,10 +538,9 @@ fn hide(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
 /// `on-demand` or `exclusive` panel takes the keyboard when the show maps it
 /// and a `none` panel does not (spec "Show takes focus", "Show in none
 /// mode"). A shown panel is unchanged (spec "Show a shown panel").
-#[cfg(feature = "daemon")]
-pub(super) fn show(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
+pub(super) fn show(routing: &Rc<Routing>) -> Option<Visibility> {
     if !routing.hidden.is_hidden() {
-        return PanelReply::Done;
+        return None;
     }
     routing.hidden.set_hidden(false);
     // D10: the show keeps the ring off until a keyboard enter reports the
@@ -552,10 +561,7 @@ pub(super) fn show(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> Panel
             }
         }));
     }
-    bus.publish(&Event::Shown {
-        panel: panel.clone(),
-    });
-    PanelReply::Done
+    Some(Visibility::Shown)
 }
 
 /// The show's attach of the kept buffer (D6 amendments 2 and 3): called when
@@ -590,14 +596,19 @@ pub(super) fn on_ack(routing: &Rc<Routing>, surface: &Rc<WlSurface>) {
 /// current geometry, so a show after a layout change applies that change and
 /// a show without one keeps the size the app already has (spec "Size
 /// untouched").
-#[cfg(feature = "daemon")]
 fn send_layer_state(routing: &Routing) {
     let Some(layer) = routing.panel_layer_surface() else {
         return;
     };
+    // The daemon's geometry waits for a percent size's output; the embedded
+    // panel resolves against no output and always has one (add-embed-library
+    // DE10).
+    #[cfg(feature = "daemon")]
     let Some(geometry) = routing.geometry() else {
         return;
     };
+    #[cfg(not(feature = "daemon"))]
+    let geometry = routing.geometry();
     let (width, height) = geometry.size();
     layer.send_set_size(width, height);
     let margins = geometry.margins();

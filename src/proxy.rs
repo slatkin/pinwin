@@ -521,14 +521,13 @@ impl Panel {
                 }
             }
             other => {
-                // The hide and keyboard modules answer the daemon's commands
-                // only: an embedded panel has none of them (DE10).
+                // The keyboard modules answer the daemon's commands only: an
+                // embedded panel has none of them (DE10). Hide and show run in
+                // both builds; only the daemon publishes their change.
+                let answered = hide::answer(&self.routing, other, &self.name, &self.bus);
                 #[cfg(feature = "daemon")]
-                let answered: Option<PanelReply> =
-                    hide::answer(&self.routing, other, &self.name, &self.bus)
-                        .or_else(|| keyboard::answer(&self.routing, other, &self.name, &self.bus));
-                #[cfg(not(feature = "daemon"))]
-                let answered: Option<PanelReply> = None;
+                let answered = answered
+                    .or_else(|| keyboard::answer(&self.routing, other, &self.name, &self.bus));
                 answered
                     .or_else(|| apply::answer(&self.routing, other, &self.name, &self.bus))
                     .unwrap_or(PanelReply::Done)

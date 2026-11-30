@@ -171,7 +171,6 @@ impl Slot {
 
     /// The gap the reserve holds once the running change ends (D8): the
     /// waiting handshake's or the running tween's.
-    #[cfg(feature = "daemon")]
     fn final_gap(&self) -> Option<HeldGap> {
         if let Some(pending) = self.pending.borrow().as_ref() {
             return Some(pending.handshake.final_gap());
@@ -424,7 +423,6 @@ impl Routing {
 /// running animation first ends at its target): the held gap moves to where
 /// the tween would have left it and no frame runs afterwards. The driver
 /// does not re-send the layer state, so a hide's own commit is the last one.
-#[cfg(feature = "daemon")]
 pub(in crate::proxy) fn stop(routing: &Routing) {
     let globals = routing.globals();
     let slot = globals.tween();

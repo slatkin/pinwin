@@ -18,13 +18,10 @@ use crate::settings::{Keyboard, Layer};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     /// Show or hide the panel.
-    #[cfg(feature = "daemon")]
     Toggle,
     /// Show the panel.
-    #[cfg(feature = "daemon")]
     Show,
     /// Hide the panel.
-    #[cfg(feature = "daemon")]
     Hide,
     /// Show the panel and give it the keyboard.
     #[cfg(feature = "daemon")]

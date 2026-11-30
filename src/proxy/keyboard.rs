@@ -152,7 +152,10 @@ fn focus(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
     if !routing.hidden.is_hidden() {
         return PanelReply::Done;
     }
-    hide::show(routing, panel, bus)
+    if let Some(change) = hide::show(routing) {
+        hide::publish(change, panel, bus);
+    }
+    PanelReply::Done
 }
 
 #[cfg(test)]

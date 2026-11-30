@@ -223,7 +223,6 @@ impl RingSlot {
 
     /// The panel's hidden state changed (spec "Hide"): a hidden panel shows
     /// no ring, and its focus is given up.
-    #[cfg(feature = "daemon")]
     pub(super) fn on_hidden(&self, routing: &Routing) {
         if !self.update(routing, None) {
             return;
@@ -322,7 +321,6 @@ impl RingSlot {
 
 /// The panel's hidden state changed (spec "Hide"): a hidden panel shows no
 /// ring. The caller has already stored the new state in the routing.
-#[cfg(feature = "daemon")]
 pub(super) fn on_panel_hidden(routing: &Routing) {
     routing.globals().ring().on_hidden(routing);
 }

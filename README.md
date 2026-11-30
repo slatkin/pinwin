@@ -328,7 +328,7 @@ daemon, no socket file and no second process.
 
 ```toml
 [dependencies]
-pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.0",
+pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.1",
            default-features = false, features = ["embed"] }
 ```
 
@@ -349,7 +349,12 @@ in pixels, the reserve mode, the focus ring, all four gutters and an
 optional tween duration — and docks the host's next new window;
 `set_size`, `set_edge`, `set_gutters` and `set_reserve` change a docked
 panel live, as the daemon's commands do; `output_size` reports the panel's
-output without a round trip to the panel.
+output without a round trip to the panel. `hide`, `show` and `toggle` hide
+and show the docked panel as the daemon's `hide`, `show` and `toggle` commands
+do: a hide ends a running size change, unmaps the panel and releases its
+strip, and a show maps it again and gives the strip back. A hidden panel
+stays hidden, and the calls change nothing in the state they ask for. The
+embedded panel publishes no event for these changes.
 
 Pinning and unpinning recreate the window. Arming captures only the next
 toplevel the host creates: a window that already exists, or that was

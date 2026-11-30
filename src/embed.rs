@@ -20,6 +20,12 @@
 //! it pins: destroy the window and create a new one. Converting a docked
 //! window back to a floating toplevel in place is not part of this API.
 //!
+//! [`Host::hide`], [`Host::show`] and [`Host::toggle`] hide and show the
+//! docked panel without touching its window. A hide ends a running size
+//! change at its target, unmaps the panel and releases the strip it reserved;
+//! a show maps it again, gives the strip back and takes the keyboard. A new
+//! panel starts shown.
+//!
 //! The panel is drawn in the overlay layer with on-demand keyboard focus, on
 //! the output the compositor picks. Each call validates its values, sends one
 //! command to the panel thread and waits a bounded time for the answer. No
@@ -212,6 +218,37 @@ impl Host {
     /// Returns an error when the panel has ended or does not answer.
     pub fn release_panel(&self) -> Result<(), PanelError> {
         self.guarded(|| self.send(Command::DisarmCapture))
+    }
+
+    /// Hide the panel: a running size change ends at its target, the panel
+    /// unmaps and the strip it reserved is released. A hidden panel is
+    /// unchanged by this call (DE10).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the panel has ended or does not answer.
+    pub fn hide(&self) -> Result<(), PanelError> {
+        self.guarded(|| self.send(Command::Hide))
+    }
+
+    /// Show the panel: it maps again, the strip it reserved returns and an
+    /// `on-demand` panel takes the keyboard. A shown panel is unchanged by
+    /// this call (DE10).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the panel has ended or does not answer.
+    pub fn show(&self) -> Result<(), PanelError> {
+        self.guarded(|| self.send(Command::Show))
+    }
+
+    /// Hide a shown panel or show a hidden one (DE10).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the panel has ended or does not answer.
+    pub fn toggle(&self) -> Result<(), PanelError> {
+        self.guarded(|| self.send(Command::Toggle))
     }
 
     /// Set the panel's size to `px` logical pixels, with `reserve` as its
