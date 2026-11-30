@@ -24,7 +24,7 @@ per-instance user approval.
 
 ## Unit 2 — Extract `settings` and `control` core modules
 
-- [ ] 2.1 New `src/settings.rs`: move `PanelSettings`, `Layer`, `Keyboard`,
+- [x] 2.1 New `src/settings.rs`: move `PanelSettings`, `Layer`, `Keyboard`,
   `FocusRing`, `Rgb` out of `config.rs`, pure and serde-free. `config.rs`
   keeps the file rule, tables, precedence and parsing, now producing
   `settings::PanelSettings`.
