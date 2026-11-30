@@ -174,6 +174,10 @@ pub(super) struct Routing {
     /// toplevel next takes the slot; layout changes made while no window holds
     /// the slot are stored here too (see [`Routing::pending_target`]).
     pending_settings: RefCell<Option<PanelSettings>>,
+    /// Whether an embedding host armed the capture (DE2). Only [`Routing::arm`]
+    /// sets it, so a daemon panel never has it. A window the host recreates
+    /// after its last one ended docks shown (see `adopt_pending_settings`).
+    armed_by_host: Cell<bool>,
 }
 
 impl Routing {
@@ -210,6 +214,7 @@ impl Routing {
             docked_output: Cell::new(None),
             capture: Cell::new(Capture::Armed),
             pending_settings: RefCell::new(None),
+            armed_by_host: Cell::new(false),
         })
     }
 
@@ -334,11 +339,19 @@ impl Routing {
     /// is about to dock. Nothing is stored without an arm, so a daemon panel
     /// keeps the settings it was born with.
     fn adopt_pending_settings(&self) {
-        if let Some(settings) = self.pending_settings.borrow_mut().take() {
-            self.set_output_name(settings.output().map(str::to_owned));
-            self.hidden.set_hidden(settings.hidden());
-            self.set_settings(settings);
-        }
+        let Some(settings) = self.pending_settings.borrow_mut().take() else {
+            // No arm is waiting, so the slot took a window the host armed for
+            // after the last one ended. The hidden state belonged to that
+            // ended window, so the replacement docks shown (DE2, D6). The
+            // daemon never sets `armed_by_host`, so its hidden state persists.
+            if self.armed_by_host.get() {
+                self.hidden.set_hidden(false);
+            }
+            return;
+        };
+        self.set_output_name(settings.output().map(str::to_owned));
+        self.hidden.set_hidden(settings.hidden());
+        self.set_settings(settings);
     }
 
     /// The settings a layout change plans from and stores into while an armed
@@ -363,6 +376,7 @@ impl Routing {
     #[cfg(feature = "embed")]
     pub(super) fn arm(&self, settings: PanelSettings) {
         *self.pending_settings.borrow_mut() = Some(settings);
+        self.armed_by_host.set(true);
         self.capture.set(Capture::Armed);
     }
 
