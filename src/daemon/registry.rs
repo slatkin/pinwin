@@ -20,6 +20,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::control::Command;
 use crate::control::{ErrorKind, ErrorReply};
 use crate::ipc::{PanelEntry, Reply, Request};
 use crate::locked;
@@ -95,35 +96,25 @@ impl Registry {
     /// itself: `create` (a new panel, D2), `subscribe` (the event bus),
     /// `quit` (the lifetime) and `reload` (the config file) name no panel.
     #[must_use]
-    pub fn route(&self, request: &Request, wait: Duration) -> Option<Reply> {
-        Some(match request {
-            Request::Status { panel } => self.status(panel.as_ref(), request, wait),
-            Request::Create { .. } | Request::Subscribe | Request::Quit | Request::Reload => {
-                return None;
-            }
-            Request::Toggle { panel }
-            | Request::Show { panel }
-            | Request::Hide { panel }
-            | Request::Focus { panel }
-            | Request::SetEdge { panel, .. }
-            | Request::SetSize { panel, .. }
-            | Request::Resize { panel, .. }
-            | Request::SetGutters { panel, .. }
-            | Request::SetOutput { panel, .. }
-            | Request::SetLayer { panel, .. }
-            | Request::SetReserve { panel, .. }
-            | Request::SetKeyboard { panel, .. } => self.command(panel, request, wait),
-        })
+    pub fn route(&self, request: Request, wait: Duration) -> Option<Reply> {
+        match request.into_panel_command() {
+            Ok((name, Command::Status)) => Some(self.status(Some(&name), wait)),
+            Ok((name, command)) => Some(self.command(&name, command, wait)),
+            Err(request) => match *request {
+                Request::Status { panel: None } => Some(self.status(None, wait)),
+                _ => None,
+            },
+        }
     }
 
     /// Ask one panel to carry a command out and return its answer as the
     /// reply the client gets (spec "Panel commands", "Status").
-    fn command(&self, name: &PanelName, request: &Request, wait: Duration) -> Reply {
+    fn command(&self, name: &PanelName, command: Command, wait: Duration) -> Reply {
         let handle = match self.handle(name) {
             Ok(handle) => handle,
             Err(reply) => return reply,
         };
-        match handle.call(request, wait) {
+        match handle.call(command, wait) {
             Ok(PanelReply::Done) => Reply::ok(),
             Ok(PanelReply::Refused(error)) => Reply::Error(error),
             // A panel that answers a change with its status is out of step
@@ -138,7 +129,7 @@ impl Registry {
 
     /// The status reply of every panel, in start order, or of `panel` alone
     /// (spec "Status of all panels", "Status of one panel").
-    fn status(&self, panel: Option<&PanelName>, request: &Request, wait: Duration) -> Reply {
+    fn status(&self, panel: Option<&PanelName>, wait: Duration) -> Reply {
         let panels = match self.panels(panel) {
             Ok(panels) => panels,
             Err(reply) => return reply,
@@ -147,7 +138,7 @@ impl Registry {
         // panel's and not the sum.
         let pending: Vec<_> = panels
             .iter()
-            .map(|(_, handle)| handle.send(request, wait))
+            .map(|(_, handle)| handle.send(Command::Status, wait))
             .collect();
         let mut entries = Vec::with_capacity(panels.len());
         for ((name, handle), pending) in panels.iter().zip(pending) {

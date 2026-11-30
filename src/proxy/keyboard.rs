@@ -43,7 +43,7 @@ use super::hide;
 use super::mapping::keyboard_of;
 use super::routing::Routing;
 use crate::bus::Bus;
-use crate::ipc::Request;
+use crate::control::Command;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::settings::{Keyboard, PanelSettings};
@@ -85,13 +85,13 @@ pub(super) const fn takes_keyboard_when_mapped(keyboard: Keyboard) -> bool {
 /// `None` for every other request, which the caller answers.
 pub(super) fn answer(
     routing: &Rc<Routing>,
-    request: &Request,
+    command: &Command,
     panel: &PanelName,
     bus: &Bus,
 ) -> Option<PanelReply> {
-    match request {
-        Request::SetKeyboard { keyboard, .. } => Some(set(routing, *keyboard)),
-        Request::Focus { .. } => Some(focus(routing, panel, bus)),
+    match command {
+        Command::SetKeyboard { keyboard, .. } => Some(set(routing, *keyboard)),
+        Command::Focus => Some(focus(routing, panel, bus)),
         _ => None,
     }
 }
@@ -143,7 +143,7 @@ mod tests {
 
     use super::{deferred_until_map, dock_interactivity, takes_keyboard_when_mapped};
     use crate::bus::{Bus, Event};
-    use crate::ipc::Request;
+    use crate::control::Command;
     use crate::name::PanelName;
     use crate::panel::PanelReply;
     use crate::proxy::routing::Routing;
@@ -221,8 +221,7 @@ mod tests {
         assert_eq!(
             super::answer(
                 &routing,
-                &Request::SetKeyboard {
-                    panel: panel.clone(),
+                &Command::SetKeyboard {
                     keyboard: Keyboard::Exclusive,
                 },
                 &panel,
@@ -243,8 +242,7 @@ mod tests {
         let panel = notes();
         let _ = super::answer(
             &routing,
-            &Request::SetKeyboard {
-                panel: panel.clone(),
+            &Command::SetKeyboard {
                 keyboard: Keyboard::None,
             },
             &panel,
@@ -266,14 +264,7 @@ mod tests {
         let panel = notes();
         routing.hidden.set_hidden(true);
         assert_eq!(
-            super::answer(
-                &routing,
-                &Request::Focus {
-                    panel: panel.clone()
-                },
-                &panel,
-                &bus
-            ),
+            super::answer(&routing, &Command::Focus {}, &panel, &bus),
             Some(PanelReply::Done)
         );
         assert!(!routing.hidden.is_hidden());
@@ -296,14 +287,7 @@ mod tests {
         let routing = Routing::new(PanelSettings::built_in());
         let panel = notes();
         assert_eq!(
-            super::answer(
-                &routing,
-                &Request::Focus {
-                    panel: panel.clone()
-                },
-                &panel,
-                &bus
-            ),
+            super::answer(&routing, &Command::Focus {}, &panel, &bus),
             Some(PanelReply::Done)
         );
         assert!(!routing.hidden.is_hidden());

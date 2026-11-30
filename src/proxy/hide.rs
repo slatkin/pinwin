@@ -61,7 +61,7 @@ use super::ring;
 use super::routing::Routing;
 use super::syncobj::Points;
 use crate::bus::{Bus, Event};
-use crate::ipc::Request;
+use crate::control::Command;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 
@@ -457,14 +457,14 @@ impl fmt::Debug for BufferRelease {
 /// coordinator. `None` for every other request, which the caller answers.
 pub(super) fn answer(
     routing: &Rc<Routing>,
-    request: &Request,
+    command: &Command,
     panel: &PanelName,
     bus: &Bus,
 ) -> Option<PanelReply> {
-    match request {
-        Request::Toggle { .. } => Some(toggle(routing, panel, bus)),
-        Request::Show { .. } => Some(show(routing, panel, bus)),
-        Request::Hide { .. } => Some(hide(routing, panel, bus)),
+    match command {
+        Command::Toggle => Some(toggle(routing, panel, bus)),
+        Command::Show => Some(show(routing, panel, bus)),
+        Command::Hide => Some(hide(routing, panel, bus)),
         _ => None,
     }
 }

@@ -16,11 +16,12 @@ use std::time::{Duration, Instant};
 
 use super::{Bus, Event};
 use crate::config::Config;
+use crate::control::Command;
 use crate::daemon::connection;
 use crate::daemon::lifetime::Lifetime;
-use crate::ipc::{LineReader, MAX_LINE, Request, read_line, write_line};
+use crate::ipc::{LineReader, MAX_LINE, read_line, write_line};
 use crate::name::PanelName;
-use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
+use crate::panel::{AppId, EventFd, PanelHandle, PanelReply, Queued};
 
 /// How long a test connection waits for one step. A test that has to time
 /// out a client pays this, not the production wait.
@@ -37,16 +38,16 @@ fn notes() -> PanelName {
 /// A stand-in for a panel thread: it takes each command, clears the eventfd
 /// that delivered it and answers what the test says (D12).
 fn panel_thread(
-    answer: impl Fn(&Request) -> PanelReply + Send + 'static,
+    answer: impl Fn(&Command) -> PanelReply + Send + 'static,
 ) -> (PanelName, PanelHandle, JoinHandle<()>) {
-    let (commands, incoming) = mpsc::channel::<Command>();
+    let (commands, incoming) = mpsc::channel::<Queued>();
     let wake = Arc::new(EventFd::new().expect("an eventfd"));
     let watch = Arc::clone(&wake);
     let thread = thread::spawn(move || {
-        while let Ok(command) = incoming.recv() {
+        while let Ok(queued) = incoming.recv() {
             watch.drain().expect("the panel clears its wake");
-            let reply = answer(command.request());
-            command.answer(reply);
+            let reply = answer(queued.command());
+            queued.answer(reply);
         }
     });
     (
@@ -168,8 +169,8 @@ fn a_subscriber_receives_toggle_events() {
     let publisher = {
         let bus = bus.clone();
         let toggles = Arc::clone(&toggles);
-        move |request: &Request| {
-            if matches!(request, Request::Toggle { .. }) {
+        move |command: &Command| {
+            if matches!(command, Command::Toggle) {
                 let event = if toggles.fetch_add(1, Ordering::Relaxed) == 0 {
                     Event::Hidden { panel: notes() }
                 } else {

@@ -19,6 +19,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::config::{Config, PanelOptions};
+use crate::control::Command;
 use crate::control::{ErrorKind, ErrorReply, PanelStatus};
 use crate::daemon;
 use crate::daemon::registry::Registry;
@@ -26,7 +27,7 @@ use crate::daemon::{PathError, SocketError, Source, client_socket_path_from, soc
 use crate::geometry::{Edge, ReserveMode, Size};
 use crate::ipc::{Reply, Request};
 use crate::name::PanelName;
-use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
+use crate::panel::{AppId, EventFd, PanelHandle, PanelReply, Queued};
 use crate::settings::{Keyboard, Layer, PanelSettings};
 
 /// A unique scratch directory under the system temp dir, standing in for
@@ -307,16 +308,16 @@ fn panel_thread(
     name: &str,
     pid: u32,
     app_id: AppId,
-    answer: impl Fn(&Request) -> PanelReply + Send + 'static,
+    answer: impl Fn(&Command) -> PanelReply + Send + 'static,
 ) -> (PanelName, PanelHandle, JoinHandle<()>) {
-    let (commands, incoming) = mpsc::channel::<Command>();
+    let (commands, incoming) = mpsc::channel::<Queued>();
     let wake = Arc::new(EventFd::new().expect("an eventfd"));
     let watch = Arc::clone(&wake);
     let thread = thread::spawn(move || {
-        while let Ok(command) = incoming.recv() {
+        while let Ok(queued) = incoming.recv() {
             watch.drain().expect("the panel clears its wake");
-            let reply = answer(command.request());
-            command.answer(reply);
+            let reply = answer(queued.command());
+            queued.answer(reply);
         }
     });
     let name = PanelName::parse(name).expect("a panel name");
@@ -330,8 +331,8 @@ fn answering_panel(
     pid: u32,
     status: PanelStatus,
 ) -> (PanelName, PanelHandle, JoinHandle<()>) {
-    panel_thread(name, pid, AppId::default(), move |request| match request {
-        Request::Status { .. } => PanelReply::Status(status.clone()),
+    panel_thread(name, pid, AppId::default(), move |command| match command {
+        Command::Status => PanelReply::Status(status.clone()),
         _ => PanelReply::Done,
     })
 }
@@ -340,16 +341,16 @@ fn answering_panel(
 /// has to give up on its own bounded wait (spec "The daemon survives bad
 /// input").
 fn silent_panel(name: &str) -> (PanelName, PanelHandle, JoinHandle<()>) {
-    let (commands, incoming) = mpsc::channel::<Command>();
+    let (commands, incoming) = mpsc::channel::<Queued>();
     let wake = Arc::new(EventFd::new().expect("an eventfd"));
     let watch = Arc::clone(&wake);
     let thread = thread::spawn(move || {
         // Keeping the command keeps its reply channel open, so the daemon
         // waits out its timeout instead of seeing an ended panel.
         let mut held = Vec::new();
-        while let Ok(command) = incoming.recv() {
+        while let Ok(queued) = incoming.recv() {
             watch.drain().expect("the panel clears its wake");
-            held.push(command);
+            held.push(queued);
         }
     });
     let name = PanelName::parse(name).expect("a panel name");
@@ -383,7 +384,7 @@ fn the_wake_counts_and_clears() {
 fn an_unknown_panel_is_no_panel() {
     let registry = Registry::new();
     let reply = registry
-        .route(&Request::Show { panel: notes() }, WAIT)
+        .route(Request::Show { panel: notes() }, WAIT)
         .expect("the registry answers a panel request");
     let error = reply.as_error().expect("an error reply");
     assert_eq!(error.kind(), ErrorKind::NoPanel);
@@ -395,7 +396,7 @@ fn an_unknown_panel_is_no_panel() {
 
     let reply = registry
         .route(
-            &Request::Status {
+            Request::Status {
                 panel: Some(notes()),
             },
             WAIT,
@@ -430,7 +431,7 @@ fn a_duplicate_name_is_refused_and_the_panel_is_unchanged() {
 
     // The panel that has the name is unchanged: one entry, its own pid.
     let reply = registry
-        .route(&Request::Status { panel: Some(name) }, WAIT)
+        .route(Request::Status { panel: Some(name) }, WAIT)
         .expect("the registry answers a status request");
     let status = reply.as_status().expect("a status reply");
     assert_eq!(status.panels().len(), 1);
@@ -493,7 +494,7 @@ fn a_name_is_free_again_when_its_panel_ends() {
         .add(again.clone(), handle)
         .expect("the name is free again");
     let reply = registry
-        .route(&Request::Status { panel: Some(name) }, WAIT)
+        .route(Request::Status { panel: Some(name) }, WAIT)
         .expect("the registry answers a status request");
     let status = reply.as_status().expect("a status reply");
     assert_eq!(status.panels().len(), 1);
@@ -529,7 +530,7 @@ fn status_lists_every_panel_in_start_order() {
     registry.add(chat, chat_handle).expect("chat is free");
 
     let reply = registry
-        .route(&Request::Status { panel: None }, WAIT)
+        .route(Request::Status { panel: None }, WAIT)
         .expect("the registry answers a status request");
     let status = reply.as_status().expect("a status reply");
     assert_eq!(status.pid(), std::process::id());
@@ -581,7 +582,7 @@ fn status_of_one_panel_reports_that_panel_only() {
 
     let reply = registry
         .route(
-            &Request::Status {
+            Request::Status {
                 panel: Some(notes()),
             },
             WAIT,
@@ -608,7 +609,7 @@ fn a_panel_that_does_not_answer_fails_with_internal() {
 
     let started = Instant::now();
     let reply = registry
-        .route(&Request::Toggle { panel: name }, Duration::from_millis(50))
+        .route(Request::Toggle { panel: name }, Duration::from_millis(50))
         .expect("the registry answers a panel request");
     let error = reply.as_error().expect("an error reply");
     assert_eq!(error.kind(), ErrorKind::Internal);
@@ -643,7 +644,7 @@ fn a_panel_refusal_keeps_its_kind() {
 
     let reply = registry
         .route(
-            &Request::SetSize {
+            Request::SetSize {
                 panel: name,
                 size: Size::pixels(4000).expect("4000 pixels"),
                 reserve: None,
@@ -668,15 +669,16 @@ fn a_panel_refusal_keeps_its_kind() {
 fn the_daemon_answers_its_own_requests() {
     let registry = Registry::new();
     for request in [Request::Subscribe, Request::Quit, Request::Reload] {
+        let label = format!("{request:?}");
         assert!(
-            registry.route(&request, WAIT).is_none(),
-            "{request:?} is not a panel request"
+            registry.route(request, WAIT).is_none(),
+            "{label} is not a panel request"
         );
     }
     // A request for a panel still gets its reply, so the two paths differ.
     assert!(
         matches!(
-            registry.route(&Request::Show { panel: notes() }, WAIT),
+            registry.route(Request::Show { panel: notes() }, WAIT),
             Some(Reply::Error(_))
         ),
         "a panel request is routed"

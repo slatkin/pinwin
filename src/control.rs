@@ -3,7 +3,52 @@
 //! and the status a panel reports about itself. Serde-free: the wire spelling
 //! of these types lives in `ipc`, so the embed build carries no serde.
 
-use crate::settings::PanelSettings;
+use crate::geometry::{Amount, Edge, GutterChange, ReserveMode, Size};
+use crate::settings::{Keyboard, Layer, PanelSettings};
+
+/// One command a panel carries out (add-embed-library DE3): the panel
+/// command of the wire stripped of its panel name, so the panel thread and an
+/// embedder share one vocabulary. Each payload matches its `ipc::Request`
+/// variant. The embed-only capture commands (`ArmCapture`, `DisarmCapture`)
+/// land with rows 5.1 and 5.2, their first constructor (DE11).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Show or hide the panel.
+    Toggle,
+    /// Show the panel.
+    Show,
+    /// Hide the panel.
+    Hide,
+    /// Show the panel and give it the keyboard.
+    Focus,
+    /// Dock the panel at another edge.
+    SetEdge { edge: Edge },
+    /// Set the panel's size and, when given, its reserve mode and duration.
+    SetSize {
+        size: Size,
+        reserve: Option<ReserveMode>,
+        ms: Option<u32>,
+    },
+    /// Change the panel's size by `by` and, when given, its reserve mode and
+    /// duration.
+    Resize {
+        by: Amount,
+        reserve: Option<ReserveMode>,
+        ms: Option<u32>,
+    },
+    /// Change one or more of the panel's four gutters.
+    SetGutters { change: GutterChange },
+    /// Open the panel on another output.
+    SetOutput { output: String },
+    /// Draw the panel in another layer.
+    SetLayer { layer: Layer },
+    /// Push or cover the strip the panel occupies.
+    SetReserve { reserve: ReserveMode },
+    /// Set the panel's keyboard interactivity.
+    SetKeyboard { keyboard: Keyboard },
+    /// Report the panel's status.
+    Status,
+}
 
 /// The error kind of a failed reply (D13, spec "Request and reply format"):
 /// the closed set the daemon uses and the `kind` a client prints.

@@ -16,7 +16,7 @@ use crate::control::ErrorKind;
 use crate::daemon::lifetime::Lifetime;
 use crate::ipc::Request;
 use crate::name::PanelName;
-use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
+use crate::panel::{AppId, EventFd, PanelHandle, PanelReply, Queued};
 
 /// The bound every wait in these tests uses.
 const WAIT: Duration = Duration::from_millis(500);
@@ -32,7 +32,7 @@ fn lifetime() -> Arc<Lifetime> {
 /// A panel thread in the panel's place (D12): it answers every command with
 /// success, so a test sees whether the daemon can still route to it.
 fn stand_in(name: &str, pid: u32) -> (PanelName, PanelHandle, thread::JoinHandle<()>) {
-    let (commands, incoming) = mpsc::channel::<Command>();
+    let (commands, incoming) = mpsc::channel::<Queued>();
     let wake = Arc::new(EventFd::new().expect("an eventfd"));
     let watch = Arc::clone(&wake);
     let thread = thread::spawn(move || {
@@ -71,7 +71,7 @@ fn a_panic_ends_only_the_panicking_panel() {
     let reply = lifetime
         .registry()
         .route(
-            &Request::Show {
+            Request::Show {
                 panel: panicking.clone(),
             },
             WAIT,
@@ -87,7 +87,7 @@ fn a_panic_ends_only_the_panicking_panel() {
     let reply = lifetime
         .registry()
         .route(
-            &Request::Show {
+            Request::Show {
                 panel: other.clone(),
             },
             WAIT,

@@ -284,7 +284,7 @@ impl PinwinTray {
             let lifetime = lifetime.upgrade()?;
             let reply = lifetime
                 .registry()
-                .route(&Request::Status { panel: None }, *wait)?;
+                .route(Request::Status { panel: None }, *wait)?;
             Some(MenuModel::from_reply(&reply))
         });
         if let Ok(Some(refreshed)) = refreshed {
@@ -298,7 +298,7 @@ impl PinwinTray {
     /// The action's reply only reports success or the refusal, never the
     /// panels' state, so the refresh stays: it is what updates the shown
     /// state, edge and reserve the menu displays after the click.
-    fn act(&mut self, request: &Request) {
+    fn act(&mut self, request: Request) {
         let Self {
             lifetime,
             wait,
@@ -340,7 +340,7 @@ impl PinwinTray {
                     label: SHOWN_LABEL.to_owned(),
                     checked: panel.shown(),
                     activate: Box::new(move |tray: &mut Self| {
-                        tray.act(&Request::Toggle {
+                        tray.act(Request::Toggle {
                             panel: toggle.clone(),
                         });
                     }),
@@ -351,7 +351,7 @@ impl PinwinTray {
                     selected: edge_index(panel.edge()),
                     select: Box::new(move |tray: &mut Self, index: usize| {
                         if let Some((edge, _)) = EDGES.get(index) {
-                            tray.act(&Request::SetEdge {
+                            tray.act(Request::SetEdge {
                                 panel: edge_name.clone(),
                                 edge: *edge,
                             });
@@ -370,7 +370,7 @@ impl PinwinTray {
                     selected: reserve_index(panel.reserve()),
                     select: Box::new(move |tray: &mut Self, index: usize| {
                         if let Some((reserve, _)) = RESERVES.get(index) {
-                            tray.act(&Request::SetReserve {
+                            tray.act(Request::SetReserve {
                                 panel: reserve_name.clone(),
                                 reserve: *reserve,
                             });

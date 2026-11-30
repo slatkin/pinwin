@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use super::{Plan, app_size, needs_new_app_size, plan_change, resize_size};
 use crate::bus::{Bus, Event};
+use crate::control::Command;
 use crate::control::ErrorKind;
 use crate::geometry::Amount;
 use crate::geometry::{Edge, Gutters, OutputSize, ReserveMode, Size};
-use crate::ipc::Request;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::proxy::dock::size::DockDecision;
@@ -58,15 +58,15 @@ fn shrink(size: Size) -> Amount {
 }
 
 /// The plan of one request, unwrapped.
-fn planned(current: &PanelSettings, request: &Request, output: OutputSize) -> Plan {
-    plan_change(current, request, output)
+fn planned(current: &PanelSettings, command: &Command, output: OutputSize) -> Plan {
+    plan_change(current, command, output)
         .expect("the change fits the output")
         .expect("the request is a layout command")
 }
 
 /// The kind of a refused request.
-fn refused(current: &PanelSettings, request: &Request, output: OutputSize) -> ErrorKind {
-    plan_change(current, request, output)
+fn refused(current: &PanelSettings, command: &Command, output: OutputSize) -> ErrorKind {
+    plan_change(current, command, output)
         .expect_err("the change is refused")
         .kind()
 }
@@ -78,10 +78,7 @@ fn a_pure_edge_move_sends_no_new_size() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetEdge {
-            panel: notes(),
-            edge: Edge::Right,
-        },
+        &Command::SetEdge { edge: Edge::Right },
         output(1920, 1080),
     );
     assert_eq!(plan.settings.edge(), Edge::Right);
@@ -98,10 +95,7 @@ fn an_edge_move_across_the_axes_sends_one_new_size() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetEdge {
-            panel: notes(),
-            edge: Edge::Top,
-        },
+        &Command::SetEdge { edge: Edge::Top },
         output(1920, 1080),
     );
     assert_eq!(plan.settings.edge(), Edge::Top);
@@ -116,8 +110,7 @@ fn a_size_change_with_a_duration_animates_from_the_current_width() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(800),
             reserve: None,
             ms: Some(200),
@@ -136,8 +129,7 @@ fn a_resize_with_a_duration_animates() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::Resize {
-            panel: notes(),
+        &Command::Resize {
             by: grow(pixels(120)),
             reserve: None,
             ms: Some(150),
@@ -157,8 +149,7 @@ fn a_zero_duration_snaps_and_interrupts() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(800),
             reserve: None,
             ms: Some(0),
@@ -178,8 +169,7 @@ fn an_absent_ms_uses_the_panel_tween_ms() {
     assert_eq!(current.tween_ms(), 200, "the built-in duration");
     let plan = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(800),
             reserve: None,
             ms: None,
@@ -197,8 +187,7 @@ fn a_long_duration_is_clamped() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(800),
             reserve: None,
             ms: Some(60_000),
@@ -220,8 +209,7 @@ fn a_size_and_reserve_change_is_one_plan() {
     };
     let plan = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(1100),
             reserve: Some(ReserveMode::Cover),
             ms: Some(200),
@@ -252,8 +240,7 @@ fn a_refused_size_and_reserve_change_leaves_the_settings_alone() {
     let panel = notes();
     let reply = super::answer(
         &routing,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(1920),
             reserve: Some(ReserveMode::Push),
             ms: None,
@@ -284,8 +271,7 @@ fn a_reserve_equal_to_the_current_mode_is_the_same_plan() {
     };
     let with = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(800),
             reserve: Some(ReserveMode::Cover),
             ms: Some(150),
@@ -294,8 +280,7 @@ fn a_reserve_equal_to_the_current_mode_is_the_same_plan() {
     );
     let without = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(800),
             reserve: None,
             ms: Some(150),
@@ -317,8 +302,7 @@ fn a_relative_resize_carries_the_reserve_mode() {
     };
     let plan = planned(
         &current,
-        &Request::Resize {
-            panel: notes(),
+        &Command::Resize {
             by: shrink(pixels(700)),
             reserve: Some(ReserveMode::Push),
             ms: None,
@@ -341,8 +325,7 @@ fn a_size_and_reserve_change_publishes_one_event() {
     let panel = notes();
     let reply = super::answer(
         &routing,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(1100),
             reserve: Some(ReserveMode::Cover),
             ms: Some(200),
@@ -372,8 +355,7 @@ fn a_size_change_sends_one_new_size() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(800),
             reserve: None,
             ms: None,
@@ -392,8 +374,7 @@ fn a_size_that_resolves_the_same_sends_no_new_size() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(480),
             reserve: None,
             ms: None,
@@ -411,8 +392,7 @@ fn a_reserve_change_sends_no_new_size() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetReserve {
-            panel: notes(),
+        &Command::SetReserve {
             reserve: ReserveMode::Cover,
         },
         output(1920, 1080),
@@ -429,8 +409,7 @@ fn a_layer_change_keeps_the_window_and_its_surface() {
     let current = settings();
     let plan = planned(
         &current,
-        &Request::SetLayer {
-            panel: notes(),
+        &Command::SetLayer {
             layer: Layer::Bottom,
         },
         output(1920, 1080),
@@ -516,8 +495,7 @@ fn a_resize_outside_the_size_grammar_is_refused() {
     assert_eq!(
         refused(
             &current,
-            &Request::Resize {
-                panel: notes(),
+            &Command::Resize {
                 by: shrink(pixels(480)),
                 reserve: None,
                 ms: None,
@@ -533,14 +511,13 @@ fn a_resize_outside_the_size_grammar_is_refused() {
 #[test]
 fn a_size_too_large_for_the_output_is_refused() {
     let current = settings();
-    let request = Request::SetSize {
-        panel: notes(),
+    let command = Command::SetSize {
         size: pixels(1000),
         reserve: None,
         ms: None,
     };
     assert_eq!(
-        refused(&current, &request, output(1000, 1000)),
+        refused(&current, &command, output(1000, 1000)),
         ErrorKind::InvalidLayout,
         "a pushing panel that leaves no output space for other windows"
     );
@@ -557,14 +534,13 @@ fn gutters_that_leave_no_visible_length_are_refused() {
         gutters: Gutters::new(0, 0, 600, 600),
         ..settings()
     };
-    let request = Request::SetSize {
-        panel: notes(),
+    let command = Command::SetSize {
         size: pixels(640),
         reserve: None,
         ms: None,
     };
     assert_eq!(
-        refused(&current, &request, output(1920, 1080)),
+        refused(&current, &command, output(1920, 1080)),
         ErrorKind::InvalidLayout
     );
 }
@@ -578,14 +554,13 @@ fn a_negative_reservation_is_refused() {
         gutters: Gutters::new(-2000, 0, 0, 0),
         ..settings()
     };
-    let request = Request::SetSize {
-        panel: notes(),
+    let command = Command::SetSize {
         size: pixels(640),
         reserve: None,
         ms: None,
     };
     assert_eq!(
-        refused(&current, &request, output(1920, 1080)),
+        refused(&current, &command, output(1920, 1080)),
         ErrorKind::InvalidLayout
     );
 }
@@ -600,10 +575,7 @@ fn a_successful_apply_publishes_the_geometry_change() {
     let panel = notes();
     let reply = super::answer(
         &routing,
-        &Request::SetEdge {
-            panel: notes(),
-            edge: Edge::Right,
-        },
+        &Command::SetEdge { edge: Edge::Right },
         &panel,
         &bus,
     );
@@ -624,8 +596,7 @@ fn a_refused_apply_publishes_no_geometry_change() {
     let panel = notes();
     let reply = super::answer(
         &routing,
-        &Request::SetSize {
-            panel: notes(),
+        &Command::SetSize {
             size: pixels(10_000),
             reserve: None,
             ms: None,
@@ -708,10 +679,7 @@ fn a_fallback_dock_keeps_the_layout_commands_applicable() {
         matches!(
             super::answer(
                 &routing,
-                &Request::SetEdge {
-                    panel: notes(),
-                    edge: Edge::Right,
-                },
+                &Command::SetEdge { edge: Edge::Right },
                 &panel,
                 &bus
             ),
@@ -738,10 +706,7 @@ fn a_fallback_dock_keeps_the_layout_commands_applicable() {
     assert_eq!(
         super::answer(
             &routing,
-            &Request::SetEdge {
-                panel: notes(),
-                edge: Edge::Right,
-            },
+            &Command::SetEdge { edge: Edge::Right },
             &panel,
             &bus
         ),

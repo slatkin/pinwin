@@ -13,9 +13,9 @@ use std::time::Duration;
 use super::super::{geometry_of, needs_new_app_size};
 use super::{notes, output, planned, routing, settings};
 use crate::bus::{Bus, Event};
+use crate::control::Command;
 use crate::control::ErrorKind;
 use crate::geometry::{Geometry, GutterChange, Gutters, HeldGap, Margins};
-use crate::ipc::Request;
 use crate::panel::PanelReply;
 
 /// `set-gutters` changes the gutters a request names and keeps the rest as
@@ -28,8 +28,7 @@ fn a_gutter_change_is_one_plan_with_the_new_margins() {
     assert_eq!(current.tween_ms(), 200, "the built-in duration");
     let plan = planned(
         &current,
-        &Request::SetGutters {
-            panel: notes(),
+        &Command::SetGutters {
             change: GutterChange {
                 top: Some(8),
                 bottom: Some(8),
@@ -65,8 +64,7 @@ fn a_refused_gutter_change_leaves_the_settings_and_the_gap_alone() {
     let panel = notes();
     let reply = super::super::answer(
         &routing,
-        &Request::SetGutters {
-            panel: notes(),
+        &Command::SetGutters {
             change: GutterChange {
                 top: None,
                 bottom: None,
@@ -102,8 +100,7 @@ fn a_hidden_panel_stores_the_gutters_for_its_next_show() {
     let panel = notes();
     let reply = super::super::answer(
         &routing,
-        &Request::SetGutters {
-            panel: notes(),
+        &Command::SetGutters {
             change: GutterChange {
                 top: Some(8),
                 bottom: Some(8),
@@ -137,8 +134,7 @@ fn a_side_gutter_sends_one_new_size_and_a_near_gutter_none() {
     let output = output(1920, 1080);
     let side = planned(
         &current,
-        &Request::SetGutters {
-            panel: notes(),
+        &Command::SetGutters {
             change: GutterChange {
                 top: Some(8),
                 bottom: Some(8),
@@ -160,8 +156,7 @@ fn a_side_gutter_sends_one_new_size_and_a_near_gutter_none() {
 
     let near = planned(
         &side.settings,
-        &Request::SetGutters {
-            panel: notes(),
+        &Command::SetGutters {
             change: GutterChange {
                 top: None,
                 bottom: None,
@@ -188,8 +183,7 @@ fn a_gutter_change_that_names_the_current_gutters_publishes_nothing() {
     let panel = notes();
     let reply = super::super::answer(
         &routing,
-        &Request::SetGutters {
-            panel: notes(),
+        &Command::SetGutters {
             change: GutterChange {
                 top: None,
                 bottom: None,

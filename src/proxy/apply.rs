@@ -45,10 +45,9 @@ use super::dock;
 use super::mapping::{anchor_of, layer_of};
 use super::routing::Routing;
 use crate::bus::Bus;
-use crate::control::{ErrorKind, ErrorReply};
+use crate::control::{Command, ErrorKind, ErrorReply};
 use crate::geometry::Amount;
 use crate::geometry::{Geometry, HeldGap, OutputSize, ReserveMode, Size};
-use crate::ipc::Request;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::settings::PanelSettings;
@@ -94,11 +93,11 @@ struct Plan {
 /// without effect.
 pub(super) fn answer(
     routing: &Rc<Routing>,
-    request: &Request,
+    command: &Command,
     panel: &PanelName,
     bus: &Bus,
 ) -> Option<PanelReply> {
-    if !is_layout_request(request) {
+    if !is_layout_request(command) {
         return None;
     }
     // A layout change validates against the panel's output (D9). A panel
@@ -110,7 +109,7 @@ pub(super) fn answer(
             "the panel's output size is not known yet",
         )));
     };
-    let plan = match plan_change(&routing.settings(), request, output) {
+    let plan = match plan_change(&routing.settings(), command, output) {
         Ok(Some(plan)) => plan,
         Ok(None) => return None,
         Err(error) => return Some(PanelReply::Refused(error)),
@@ -121,15 +120,15 @@ pub(super) fn answer(
 
 /// Whether `request` is one of the layout commands this module applies (row
 /// 6.6). Every one needs the panel's output size for its plan.
-fn is_layout_request(request: &Request) -> bool {
+fn is_layout_request(command: &Command) -> bool {
     matches!(
-        request,
-        Request::SetEdge { .. }
-            | Request::SetSize { .. }
-            | Request::Resize { .. }
-            | Request::SetGutters { .. }
-            | Request::SetReserve { .. }
-            | Request::SetLayer { .. }
+        command,
+        Command::SetEdge { .. }
+            | Command::SetSize { .. }
+            | Command::Resize { .. }
+            | Command::SetGutters { .. }
+            | Command::SetReserve { .. }
+            | Command::SetLayer { .. }
     )
 }
 
@@ -144,39 +143,39 @@ fn is_layout_request(request: &Request) -> bool {
 /// applying it").
 fn plan_change(
     current: &PanelSettings,
-    request: &Request,
+    command: &Command,
     output: OutputSize,
 ) -> Result<Option<Plan>, ErrorReply> {
-    let next = match request {
-        Request::SetEdge { edge, .. } => PanelSettings {
+    let next = match command {
+        Command::SetEdge { edge, .. } => PanelSettings {
             edge: *edge,
             ..current.clone()
         },
-        Request::SetSize { size, reserve, .. } => PanelSettings {
+        Command::SetSize { size, reserve, .. } => PanelSettings {
             size: *size,
             reserve: reserve.unwrap_or(current.reserve()),
             ..current.clone()
         },
-        Request::Resize { by, reserve, .. } => PanelSettings {
+        Command::Resize { by, reserve, .. } => PanelSettings {
             size: resize_size(current, *by, output).ok_or_else(resize_refused)?,
             reserve: reserve.unwrap_or(current.reserve()),
             ..current.clone()
         },
-        Request::SetGutters { change, .. } => PanelSettings {
+        Command::SetGutters { change, .. } => PanelSettings {
             gutters: change.merge(current.gutters()),
             ..current.clone()
         },
-        Request::SetReserve { reserve, .. } => PanelSettings {
+        Command::SetReserve { reserve, .. } => PanelSettings {
             reserve: *reserve,
             ..current.clone()
         },
-        Request::SetLayer { layer, .. } => PanelSettings {
+        Command::SetLayer { layer, .. } => PanelSettings {
             layer: *layer,
             ..current.clone()
         },
         _ => return Ok(None),
     };
-    let layer_changed = matches!(request, Request::SetLayer { .. });
+    let layer_changed = matches!(command, Command::SetLayer { .. });
     let geometry = geometry_of(&next, output);
     geometry
         .validate(output)
@@ -188,7 +187,7 @@ fn plan_change(
     // change snaps. The request's `ms` or the panel's `tween_ms` is clamped to
     // the tween's ceiling (spec "Duration clamp"), and a zero duration snaps
     // (spec "Snap on zero duration", "Snap when animations are disabled").
-    let duration = request_duration(request, current.tween_ms());
+    let duration = request_duration(command, current.tween_ms());
     let animate = duration.filter(|ms| *ms > 0 && needs_size);
     // A size command that does not animate still wins over a running tween
     // (spec "Snap interrupts"), even when it names the settings the panel
@@ -211,9 +210,9 @@ fn plan_change(
 /// use their `ms` or the panel's `tween_ms`, clamped; every other command
 /// returns `None`, so `set-gutters` and an edge change always snap even when
 /// the panel has a `tween_ms` (D7, spec "Other fields snap").
-fn request_duration(request: &Request, panel_ms: u32) -> Option<u32> {
-    let ms = match request {
-        Request::SetSize { ms, .. } | Request::Resize { ms, .. } => *ms,
+fn request_duration(command: &Command, panel_ms: u32) -> Option<u32> {
+    let ms = match command {
+        Command::SetSize { ms, .. } | Command::Resize { ms, .. } => *ms,
         _ => return None,
     };
     Some(super::tween::duration_ms(ms, panel_ms))

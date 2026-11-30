@@ -117,7 +117,7 @@ fn carry_out(
             written
         }
         Request::Reload => answer(stream, &lifetime.reload(), timeout),
-        request => match lifetime.registry().route(&request, timeout) {
+        request => match lifetime.registry().route(request, timeout) {
             Some(reply) => answer(stream, &reply, timeout),
             // The registry leaves only `subscribe`, `quit` and `reload` to
             // the daemon, and the arms above answered them.
@@ -150,7 +150,7 @@ fn create_or_show(
             let show = Request::Show {
                 panel: panel.clone(),
             };
-            match lifetime.registry().route(&show, timeout) {
+            match lifetime.registry().route(show, timeout) {
                 Some(reply) if reply.is_ok() => return Reply::existing(),
                 Some(Reply::Error(error)) if error.kind() == ErrorKind::NoPanel => {}
                 Some(reply) => return reply,

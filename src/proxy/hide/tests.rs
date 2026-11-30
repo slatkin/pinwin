@@ -12,7 +12,7 @@ use wl_proxy::state::State;
 
 use super::{Attach, Hidden};
 use crate::bus::{Bus, Event};
-use crate::ipc::Request;
+use crate::control::Command;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::proxy::buffers::{PanelBuffers, Release};
@@ -67,14 +67,7 @@ fn a_toggle_hides_then_shows_with_one_event_each() {
     let routing = routing();
     let panel = notes();
     assert_eq!(
-        super::answer(
-            &routing,
-            &Request::Toggle {
-                panel: panel.clone()
-            },
-            &panel,
-            &bus
-        ),
+        super::answer(&routing, &Command::Toggle {}, &panel, &bus),
         Some(PanelReply::Done)
     );
     assert!(routing.hidden.is_hidden());
@@ -86,14 +79,7 @@ fn a_toggle_hides_then_shows_with_one_event_each() {
         .line())
     );
     assert_eq!(
-        super::answer(
-            &routing,
-            &Request::Toggle {
-                panel: panel.clone()
-            },
-            &panel,
-            &bus
-        ),
+        super::answer(&routing, &Command::Toggle {}, &panel, &bus),
         Some(PanelReply::Done)
     );
     assert!(!routing.hidden.is_hidden());
@@ -119,14 +105,7 @@ fn showing_a_shown_panel_and_hiding_a_hidden_one_are_no_ops() {
     let routing = routing();
     let panel = notes();
     assert_eq!(
-        super::answer(
-            &routing,
-            &Request::Show {
-                panel: panel.clone()
-            },
-            &panel,
-            &bus
-        ),
+        super::answer(&routing, &Command::Show {}, &panel, &bus),
         Some(PanelReply::Done)
     );
     assert_eq!(
@@ -134,14 +113,7 @@ fn showing_a_shown_panel_and_hiding_a_hidden_one_are_no_ops() {
         Err(std::sync::mpsc::RecvTimeoutError::Timeout)
     );
     assert_eq!(
-        super::answer(
-            &routing,
-            &Request::Hide {
-                panel: panel.clone()
-            },
-            &panel,
-            &bus
-        ),
+        super::answer(&routing, &Command::Hide {}, &panel, &bus),
         Some(PanelReply::Done)
     );
     assert_eq!(
@@ -152,14 +124,7 @@ fn showing_a_shown_panel_and_hiding_a_hidden_one_are_no_ops() {
         .line())
     );
     assert_eq!(
-        super::answer(
-            &routing,
-            &Request::Hide {
-                panel: panel.clone()
-            },
-            &panel,
-            &bus
-        ),
+        super::answer(&routing, &Command::Hide {}, &panel, &bus),
         Some(PanelReply::Done)
     );
     assert_eq!(

@@ -4,7 +4,7 @@
 //!
 //! A panel thread owns its state, its Wayland connection and its app's
 //! connections (D1), so the daemon cannot call into it: it sends a
-//! [`Request`] through [`PanelHandle::call`], writes the [`EventFd`] the
+//! [`Command`] through [`PanelHandle::call`], writes the [`EventFd`] the
 //! panel polls, and waits at most the caller's timeout for the
 //! [`PanelReply`]. A panel that does not answer in time makes the request
 //! fail with error kind `internal` (spec "The daemon survives bad input"),
@@ -21,9 +21,8 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::control::{ErrorReply, PanelStatus};
+use crate::control::{Command, ErrorReply, PanelStatus};
 use crate::fd::owned_fd;
-use crate::ipc::Request;
 use crate::locked;
 
 /// What a panel answers (spec "The daemon survives bad input"): the command
@@ -36,24 +35,25 @@ pub enum PanelReply {
     /// The panel refused the command, for example a layout the output cannot
     /// hold (`invalid_layout`).
     Refused(ErrorReply),
-    /// The panel's settings and view state, for a [`Request::Status`].
+    /// The panel's settings and view state, for a [`Command::Status`].
     Status(PanelStatus),
 }
 
-/// One command on its way to a panel: the request and the channel the panel
+/// One command on its way to a panel: the command and the channel the panel
 /// answers on, so a panel thread serves the commands in the order the daemon
-/// sent them (D12).
+/// sent them (D12). The command carries no panel name: the handle the daemon
+/// routed it to already names the panel.
 #[derive(Debug)]
-pub struct Command {
-    request: Request,
+pub struct Queued {
+    command: Command,
     reply: SyncSender<PanelReply>,
 }
 
-impl Command {
+impl Queued {
     /// What the panel has to do.
     #[must_use]
-    pub const fn request(&self) -> &Request {
-        &self.request
+    pub const fn command(&self) -> &Command {
+        &self.command
     }
 
     /// Answer the daemon. A daemon that stopped waiting for its bounded time
@@ -157,7 +157,7 @@ impl AppId {
 #[derive(Debug)]
 pub struct PanelHandle {
     pid: u32,
-    commands: Sender<Command>,
+    commands: Sender<Queued>,
     wake: Arc<EventFd>,
     app_id: AppId,
 }
@@ -167,7 +167,7 @@ impl PanelHandle {
     /// channel the panel thread reads, the eventfd it polls and the app id the
     /// panel thread records, so the registry and the tray read the same value.
     #[must_use]
-    pub fn new(pid: u32, commands: Sender<Command>, wake: Arc<EventFd>, app_id: AppId) -> Self {
+    pub fn new(pid: u32, commands: Sender<Queued>, wake: Arc<EventFd>, app_id: AppId) -> Self {
         Self {
             pid,
             commands,
@@ -193,19 +193,16 @@ impl PanelHandle {
     /// answer. The command goes on the channel first and the wake after it,
     /// so a panel that polls the eventfd always finds the command in the
     /// channel.
-    pub fn call(&self, request: &Request, wait: Duration) -> Result<PanelReply, CommandError> {
-        self.send(request, wait)?.finish()
+    pub fn call(&self, command: Command, wait: Duration) -> Result<PanelReply, CommandError> {
+        self.send(command, wait)?.finish()
     }
 
     /// Queue `request` and wake the panel without waiting for the answer, so
     /// a caller can ask several panels at once and collect the answers with
     /// [`PendingCall::finish`]. `wait` runs from this call.
-    pub fn send(&self, request: &Request, wait: Duration) -> Result<PendingCall, CommandError> {
+    pub fn send(&self, command: Command, wait: Duration) -> Result<PendingCall, CommandError> {
         let (reply, answer) = mpsc::sync_channel(1);
-        let queued = self.commands.send(Command {
-            request: request.clone(),
-            reply,
-        });
+        let queued = self.commands.send(Queued { command, reply });
         if queued.is_err() {
             return Err(CommandError::Ended);
         }

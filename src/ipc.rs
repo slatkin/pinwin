@@ -43,6 +43,7 @@ use crate::settings::{Keyboard, Layer};
 
 mod client;
 mod options;
+mod panel;
 mod reply;
 mod requests;
 

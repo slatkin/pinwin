@@ -67,12 +67,12 @@ use wl_proxy::object::{Object, ObjectCoreApi};
 use wl_proxy::state::{Destructor, State, StateError, StateHandler};
 
 use crate::bus::Bus;
+use crate::control::Command;
 use crate::control::{ErrorReply, PanelStatus};
 use crate::daemon::lifetime::Lifetime;
 use crate::guard::{Poisoned, guard};
-use crate::ipc::Request;
 use crate::name::PanelName;
-use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
+use crate::panel::{AppId, EventFd, PanelHandle, PanelReply, Queued};
 use crate::settings::PanelSettings;
 use lifetime::{PidFd, ends, exited_without_window, pidfd_watch};
 use registry::ClientDisplay;
@@ -233,7 +233,7 @@ pub fn spawn(
     pid: u32,
     lifetime: &Arc<Lifetime>,
 ) -> Result<Started, StartError> {
-    let (commands, incoming) = mpsc::channel::<Command>();
+    let (commands, incoming) = mpsc::channel::<Queued>();
     let wake = Arc::new(EventFd::new().map_err(StartError::Io)?);
     let app_id = AppId::default();
     // The tray names the oldest panel's app, so it re-reads its icon when this
@@ -300,7 +300,7 @@ struct PanelThread {
     app: String,
     pid: u32,
     lifetime: Arc<Lifetime>,
-    commands: Receiver<Command>,
+    commands: Receiver<Queued>,
     wake: Arc<EventFd>,
     ready: SyncSender<io::Result<String>>,
     /// Whether the daemon registered the panel's handle, so the thread knows
@@ -415,7 +415,7 @@ struct Panel {
     /// connections (D5, spec "Panic in one panel").
     _destructor: Destructor,
     wake: Arc<EventFd>,
-    commands: Receiver<Command>,
+    commands: Receiver<Queued>,
     pidfd: PidFd,
     /// The app's open Wayland connections: the panel ends only after the app
     /// exited *and* this returned to zero (D3).
@@ -447,7 +447,7 @@ impl Panel {
         bus: Bus,
         pid: u32,
         wake: Arc<EventFd>,
-        commands: Receiver<Command>,
+        commands: Receiver<Queued>,
         app_id: AppId,
     ) -> io::Result<Self> {
         let state = State::builder(Baseline::V6)
@@ -556,9 +556,9 @@ impl Panel {
     fn serve(&self) -> Serve {
         loop {
             match self.commands.try_recv() {
-                Ok(command) => {
-                    let reply = self.answer(command.request());
-                    command.answer(reply);
+                Ok(queued) => {
+                    let reply = self.answer(queued.command());
+                    queued.answer(reply);
                 }
                 Err(TryRecvError::Empty) => return Serve::Continue,
                 Err(TryRecvError::Disconnected) => return Serve::End,
@@ -573,10 +573,10 @@ impl Panel {
     /// `toggle`, `show` and `hide` are row 8.2's state changes (D6), and
     /// `set-keyboard` and `focus` are row 8.3's keyboard modes; every other
     /// command succeeds without effect until its row gives it one.
-    fn answer(&self, request: &Request) -> PanelReply {
-        match request {
-            Request::Status { .. } => PanelReply::Status(self.status()),
-            Request::SetOutput { output, .. } => {
+    fn answer(&self, command: &Command) -> PanelReply {
+        match command {
+            Command::Status => PanelReply::Status(self.status()),
+            Command::SetOutput { output } => {
                 match dock::answer_set_output(&self.routing, output, &self.name, &self.bus) {
                     Ok(()) => PanelReply::Done,
                     Err(error) => PanelReply::Refused(error),
