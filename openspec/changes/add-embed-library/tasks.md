@@ -28,19 +28,19 @@ per-instance user approval.
   `FocusRing`, `Rgb` out of `config.rs`, pure and serde-free. `config.rs`
   keeps the file rule, tables, precedence and parsing, now producing
   `settings::PanelSettings`.
-- [ ] 2.2 New `src/control.rs`: the typed panel command enum stripped of panel
+- [x] 2.2 New `src/control.rs`: the typed panel command enum stripped of panel
   names (toggle/show/hide/set-size/resize/set-edge/set-reserve/set-layer/
   set-keyboard/set-gutters/focus/set-output/status) plus `ErrorKind`,
   `ErrorReply` and `PanelStatus`, all without serde derives. Add the two embed
   variants `ArmCapture(PanelSettings)` and `DisarmCapture`.
-- [ ] 2.3 Convert `ipc.rs`/`ipc/requests.rs`/`ipc/reply.rs` into the
+- [x] 2.3 Convert `ipc.rs`/`ipc/requests.rs`/`ipc/reply.rs` into the
   serialization/routing adapter: parsing a request line yields a panel name
   plus a `control::Command` or a daemon-owned verb; wire serialization of
   `ErrorReply`/`PanelStatus` lives here (serde impls or wire-mirror types).
-- [ ] 2.4 Repoint `proxy.rs`, `proxy/apply.rs`, `panel.rs` (the command
+- [x] 2.4 Repoint `proxy.rs`, `proxy/apply.rs`, `panel.rs` (the command
   channel), daemon registry/connection at `control::Command`; the channel now
   carries typed commands with no names.
-- [ ] 2.5 Verify: all gates green including `tests/command_line_ipc.rs`;
+- [x] 2.5 Verify: all gates green including `tests/command_line_ipc.rs`;
   wire format byte-identical (the ipc tests prove it).
 
 ## Unit 3 — Feature-gate the daemon cluster
