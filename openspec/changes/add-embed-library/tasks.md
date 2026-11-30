@@ -45,12 +45,12 @@ per-instance user approval.
 
 ## Unit 3 — Feature-gate the daemon cluster
 
-- [ ] 3.1 Gate `tray`, `daemon/`, `run`, `cli`, `config`, `ipc` (client and
+- [x] 3.1 Gate `tray`, `daemon/`, `run`, `cli`, `config`, `ipc` (client and
   serialization) behind `feature = "daemon"`; make `ksni`, `toml`, `serde`,
   `serde_json` optional deps of `daemon`. Keep `libc`/`wl-proxy` unconditional.
-- [ ] 3.2 Resolve stragglers: any serde derive left in always-compiled code
+- [x] 3.2 Resolve stragglers: any serde derive left in always-compiled code
   (e.g. `Event`) moves behind the gate or to a wire mirror.
-- [ ] 3.3 Verify — the feature audit: `cargo build`,
+- [x] 3.3 Verify — the feature audit: `cargo build`,
   `cargo build --no-default-features` (fails to produce the binary or produces
   a stub — decide and document), `cargo tree -e normal --no-default-features`
   shows no `ksni`/`toml`/`serde`/`serde_json`; `cargo clippy --all-targets
