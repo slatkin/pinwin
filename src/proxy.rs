@@ -53,6 +53,8 @@ use std::cell::Cell;
 use std::fmt;
 use std::io;
 use std::os::fd::AsRawFd;
+#[cfg(feature = "embed")]
+use std::os::fd::OwnedFd;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
@@ -336,7 +338,7 @@ fn panel_thread(thread: PanelThread) {
         start,
         app_id,
     } = thread;
-    let panel = match Panel::open(
+    let (panel, display) = match Panel::open(
         &settings,
         name.clone(),
         app,
@@ -352,7 +354,6 @@ fn panel_thread(thread: PanelThread) {
             return;
         }
     };
-    let display = panel.display.clone();
     if ready.send(Ok(display)).is_err() {
         // The daemon stopped waiting for the panel, so it also dropped the
         // handle: there is nobody to serve and the socket closes with this
@@ -416,12 +417,10 @@ struct Ready {
 /// destructor that destroys the state on drop, the command channel and
 /// eventfd, and the app's pidfd.
 struct Panel {
-    /// The panel's `WAYLAND_DISPLAY` (D2).
-    display: String,
     state: Rc<State>,
-    /// Kept so the panel owns its socket; the state also holds a copy for
-    /// its poll set.
-    _acceptor: Rc<Acceptor>,
+    /// The daemon's socket, kept so the panel owns it; the state also holds a
+    /// copy for its poll set. `None` until the panel attaches one.
+    _acceptor: Option<Rc<Acceptor>>,
     /// Destroys the state when the panel ends, which closes the app's
     /// connections (D5, spec "Panic in one panel").
     _destructor: Destructor,
@@ -448,11 +447,10 @@ struct Panel {
 }
 
 impl Panel {
-    /// Open the panel's upstream connection and acceptor (D1, D12). The
-    /// state's handler counts the app's connections, the acceptor announces
-    /// each one through `new_client`, and the pidfd reports the app's exit
-    /// (D3, row 4.1: no pidfd without a process).
-    fn open(
+    /// Shared construction (row 4.3): the state, its handler and routing, and
+    /// the pidfd (D3, row 4.1: no pidfd without a process). No socket is
+    /// attached yet, so the caller chooses how the app connects.
+    fn build(
         settings: &PanelSettings,
         name: PanelName,
         app: String,
@@ -475,19 +473,10 @@ impl Panel {
             routing: Rc::clone(&routing),
             app_id,
         });
-        // `create_acceptor` registers the socket in the state's own poll set
-        // and accepts on `dispatch`, so this loop watches only the state's
-        // poll fd instead of a fourth descriptor, and `new_client` is where a
-        // later row installs the handler of each app connection (D1).
-        let acceptor = state
-            .create_acceptor(ACCEPTOR_TRIES)
-            .map_err(|error| state_error(&error))?;
-        let display = acceptor.display().to_owned();
         let pidfd = pid.map(PidFd::open).transpose()?;
         Ok(Self {
-            display,
             state,
-            _acceptor: acceptor,
+            _acceptor: None,
             _destructor: destructor,
             wake,
             commands,
@@ -499,6 +488,68 @@ impl Panel {
             app,
             bus,
         })
+    }
+
+    /// Open the panel's upstream connection and its daemon socket (D1, D12).
+    /// The acceptor announces each app connection through `new_client`, which
+    /// installs its handlers ([`install_client`]). Returns the panel and the
+    /// `WAYLAND_DISPLAY` the app connects with.
+    fn open(
+        settings: &PanelSettings,
+        name: PanelName,
+        app: String,
+        bus: Bus,
+        pid: Option<u32>,
+        wake: Arc<EventFd>,
+        commands: Receiver<Queued>,
+        app_id: AppId,
+    ) -> io::Result<(Self, String)> {
+        let base = Self::build(settings, name, app, bus, pid, wake, commands, app_id)?;
+        // `create_acceptor` registers the socket in the state's own poll set
+        // and accepts on `dispatch`, so this loop watches only the state's
+        // poll fd instead of a fourth descriptor (D1).
+        let acceptor = base
+            .state
+            .create_acceptor(ACCEPTOR_TRIES)
+            .map_err(|error| state_error(&error))?;
+        let display = acceptor.display().to_owned();
+        Ok((
+            Self {
+                _acceptor: Some(acceptor),
+                ..base
+            },
+            display,
+        ))
+    }
+
+    /// Open the panel on a socketpair instead of the daemon's socket (row 4.3,
+    /// embed). `State::connect` returns the client end the host gives its
+    /// Wayland connection. The state does not call `new_client` for that end,
+    /// so this installs the connection's handlers itself (D1). Returns the
+    /// panel and the client end.
+    #[cfg(feature = "embed")]
+    fn open_socketpair(
+        settings: &PanelSettings,
+        name: PanelName,
+        app: String,
+        bus: Bus,
+        wake: Arc<EventFd>,
+        commands: Receiver<Queued>,
+        app_id: AppId,
+    ) -> io::Result<(Self, OwnedFd)> {
+        let client_app_id = app_id.clone();
+        // No process is watched here (row 4.1), so the panel ends on the
+        // channel's disconnect or the last connection's close (DE7).
+        let base = Self::build(settings, name, app, bus, None, wake, commands, app_id)?;
+        let (client, client_fd) = base.state.connect().map_err(|error| state_error(&error))?;
+        install_client(
+            &client,
+            &base.connections,
+            &base.ever_connected,
+            &base.routing,
+            &client_app_id,
+        );
+        Ok((base, client_fd))
     }
 
     /// Serve the panel until it ends (D3, D5, D12). The app's name is the
@@ -655,6 +706,33 @@ impl Panel {
     }
 }
 
+/// Install one app connection's handlers (D3, D4, row 7.3, row 4.2): the
+/// connection is counted and latched as ever connected, its [`PanelClient`]
+/// frees its slot on disconnect, and its display gets the window routing.
+/// The daemon's acceptor calls it for each accepted connection, and an embed
+/// socketpair will call it on the client from `State::connect`.
+fn install_client(
+    client: &Rc<Client>,
+    connections: &Rc<Cell<usize>>,
+    ever_connected: &Rc<Cell<bool>>,
+    routing: &Rc<Routing>,
+    app_id: &AppId,
+) {
+    connections.set(connections.get() + 1);
+    ever_connected.set(true);
+    client.set_handler(PanelClient {
+        connections: Rc::clone(connections),
+        routing: Rc::clone(routing),
+        client: Rc::downgrade(client),
+    });
+    let display = client.display();
+    display.set_handler(ClientDisplay::new(
+        Rc::clone(routing),
+        display,
+        app_id.clone(),
+    ));
+}
+
 /// The proxy state's handler (D1, D4, D12): it counts the app's connections,
 /// which the end rule needs (D3), installs the window routing and the slot
 /// owner of each new connection (D4, row 7.3), and logs the compositor's
@@ -673,19 +751,13 @@ struct PanelState {
 
 impl StateHandler for PanelState {
     fn new_client(&mut self, client: &Rc<Client>) {
-        self.connections.set(self.connections.get() + 1);
-        self.ever_connected.set(true);
-        client.set_handler(PanelClient {
-            connections: Rc::clone(&self.connections),
-            routing: Rc::clone(&self.routing),
-            client: Rc::downgrade(client),
-        });
-        let display = client.display();
-        display.set_handler(ClientDisplay::new(
-            Rc::clone(&self.routing),
-            display,
-            self.app_id.clone(),
-        ));
+        install_client(
+            client,
+            &self.connections,
+            &self.ever_connected,
+            &self.routing,
+            &self.app_id,
+        );
     }
 
     fn display_error(
