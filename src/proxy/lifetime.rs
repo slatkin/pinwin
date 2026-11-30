@@ -85,13 +85,23 @@ pub(super) const fn pidfd_watch(pidfd: RawFd, app_exited: bool) -> libc::pollfd 
     }
 }
 
+/// The panel's pidfd entry (row 4.1): the [`pidfd_watch`] entry of a panel
+/// with a process, and no entry at all for a panel without one. Such a panel
+/// polls only its state and command eventfd, sees no exit, and so is never
+/// ended by [`ends`]; only the channel's disconnect or the upstream's death
+/// ends it.
+#[must_use]
+pub(super) fn pidfd_entry(pidfd: Option<RawFd>, app_exited: bool) -> Option<libc::pollfd> {
+    pidfd.map(|fd| pidfd_watch(fd, app_exited))
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::AsRawFd;
     use std::process::Command;
     use std::time::Duration;
 
-    use super::{PidFd, ends, exited_without_window, pidfd_watch};
+    use super::{PidFd, ends, exited_without_window, pidfd_entry, pidfd_watch};
 
     /// "App never connects" (spec "App never connects"): a launched process
     /// that exits without a connection ends its panel.
@@ -135,6 +145,25 @@ mod tests {
         assert!(!exited_without_window(true, true));
         assert!(!exited_without_window(false, false));
         assert!(!exited_without_window(false, true));
+    }
+
+    /// A panel without a process polls no pidfd (row 4.1): its poll set has
+    /// no entry, so the exit never wakes it, and the exit rule cannot end it
+    /// whatever the connections are.
+    #[test]
+    fn a_panel_without_a_process_never_ends_by_the_exit_rule() {
+        assert!(pidfd_entry(None, false).is_none());
+        assert!(pidfd_entry(None, true).is_none());
+        assert!(!ends(false, 0));
+        assert!(!ends(false, 1));
+    }
+
+    /// A panel with a process polls its pidfd (row 4.1): the entry names the
+    /// descriptor until the loop has seen the exit, and `poll` ignores it after.
+    #[test]
+    fn a_panel_with_a_process_polls_its_pidfd() {
+        assert_eq!(pidfd_entry(Some(7), false).map(|entry| entry.fd), Some(7));
+        assert_eq!(pidfd_entry(Some(7), true).map(|entry| entry.fd), Some(-1));
     }
 
     /// The pidfd becomes readable when a short-lived child exits (D3): the

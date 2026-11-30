@@ -75,7 +75,7 @@ use crate::guard::{Poisoned, guard};
 use crate::name::PanelName;
 use crate::panel::{AppId, EventFd, PanelHandle, PanelReply, Queued};
 use crate::settings::PanelSettings;
-use lifetime::{PidFd, ends, exited_without_window, pidfd_watch};
+use lifetime::{PidFd, ends, exited_without_window, pidfd_entry};
 use registry::ClientDisplay;
 use routing::Routing;
 
@@ -341,7 +341,7 @@ fn panel_thread(thread: PanelThread) {
         name.clone(),
         app,
         lifetime.bus().clone(),
-        pid,
+        Some(pid),
         wake,
         commands,
         app_id,
@@ -427,7 +427,8 @@ struct Panel {
     _destructor: Destructor,
     wake: Arc<EventFd>,
     commands: Receiver<Queued>,
-    pidfd: PidFd,
+    /// The app's pidfd, or none for a panel without a process (row 4.1).
+    pidfd: Option<PidFd>,
     /// The app's open Wayland connections: the panel ends only after the app
     /// exited *and* this returned to zero (D3).
     connections: Rc<Cell<usize>>,
@@ -450,13 +451,13 @@ impl Panel {
     /// Open the panel's upstream connection and acceptor (D1, D12). The
     /// state's handler counts the app's connections, the acceptor announces
     /// each one through `new_client`, and the pidfd reports the app's exit
-    /// (D3).
+    /// (D3, row 4.1: no pidfd without a process).
     fn open(
         settings: &PanelSettings,
         name: PanelName,
         app: String,
         bus: Bus,
-        pid: u32,
+        pid: Option<u32>,
         wake: Arc<EventFd>,
         commands: Receiver<Queued>,
         app_id: AppId,
@@ -482,7 +483,7 @@ impl Panel {
             .create_acceptor(ACCEPTOR_TRIES)
             .map_err(|error| state_error(&error))?;
         let display = acceptor.display().to_owned();
-        let pidfd = PidFd::open(pid)?;
+        let pidfd = pid.map(PidFd::open).transpose()?;
         Ok(Self {
             display,
             state,
@@ -624,7 +625,7 @@ impl Panel {
         self.state
             .before_poll()
             .map_err(|error| state_error(&error))?;
-        let mut watched = [
+        let mut watched = vec![
             libc::pollfd {
                 fd: self.state.poll_fd().as_raw_fd(),
                 events: libc::POLLIN,
@@ -635,8 +636,12 @@ impl Panel {
                 events: libc::POLLIN,
                 revents: 0,
             },
-            pidfd_watch(self.pidfd.as_raw_fd(), app_exited),
         ];
+        // Only a panel with a process polls its pidfd (row 4.1).
+        watched.extend(pidfd_entry(
+            self.pidfd.as_ref().map(AsRawFd::as_raw_fd),
+            app_exited,
+        ));
         // A running tween wakes the loop at its next frame (D8); otherwise
         // the tick is what ends a panel whose daemon dropped its handle.
         let sleep = frame_wait.unwrap_or(TICK).min(TICK);
@@ -645,7 +650,7 @@ impl Panel {
         // reported event counts.
         Ok(Ready {
             wake: watched[1].revents != 0,
-            exited: watched[2].revents != 0,
+            exited: watched.get(2).is_some_and(|entry| entry.revents != 0),
         })
     }
 }
