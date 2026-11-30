@@ -9,17 +9,17 @@ per-instance user approval.
 
 ## Unit 1 — Crate split and feature plumbing (no behavior change)
 
-- [ ] 1.1 Add `[lib]` (`src/lib.rs`); move all module declarations into it;
+- [x] 1.1 Add `[lib]` (`src/lib.rs`); move all module declarations into it;
   reduce `src/main.rs` to a thin binary calling the library's daemon entry.
-- [ ] 1.2 Move `Amount` from `cli.rs` to `geometry.rs` (re-export or fix the
+- [x] 1.2 Move `Amount` from `cli.rs` to `geometry.rs` (re-export or fix the
   `apply.rs` import); update `cli.rs` to use it.
-- [ ] 1.3 Move `daemon/panel.rs` to crate-root `panel.rs` and
+- [x] 1.3 Move `daemon/panel.rs` to crate-root `panel.rs` and
   `daemon/events.rs` to crate-root `bus.rs` (no logic changes; fix imports).
   Keep the `subscribe` stream and `Event` serialization in daemon-gated code.
-- [ ] 1.4 Introduce features in `Cargo.toml`: `default = ["daemon"]`,
+- [x] 1.4 Introduce features in `Cargo.toml`: `default = ["daemon"]`,
   `daemon` (empty feature list for now, deps become optional in unit 2),
   `embed` (empty until unit 6).
-- [ ] 1.5 Verify: `cargo build` default and `cargo nextest run` green; binary
+- [x] 1.5 Verify: `cargo build` default and `cargo nextest run` green; binary
   behavior unchanged (no manual live test needed — pure plumbing).
 
 ## Unit 2 — Extract `settings` and `control` core modules
