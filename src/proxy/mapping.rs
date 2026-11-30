@@ -13,8 +13,8 @@ use wl_proxy::protocols::wlr_layer_shell_unstable_v1::zwlr_layer_surface_v1::{
     ZwlrLayerSurfaceV1Anchor, ZwlrLayerSurfaceV1KeyboardInteractivity,
 };
 
-use crate::config::{Keyboard, Layer};
 use crate::geometry::{Anchors, Edge};
+use crate::settings::{Keyboard, Layer};
 
 /// The protocol anchor bits of a panel's anchors (D9).
 pub(super) const fn anchor_of(anchors: Anchors) -> ZwlrLayerSurfaceV1Anchor {

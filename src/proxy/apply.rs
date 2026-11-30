@@ -45,12 +45,12 @@ use super::dock;
 use super::mapping::{anchor_of, layer_of};
 use super::routing::Routing;
 use crate::bus::Bus;
-use crate::config::PanelSettings;
 use crate::geometry::Amount;
 use crate::geometry::{Geometry, HeldGap, OutputSize, ReserveMode, Size};
 use crate::ipc::{ErrorKind, ErrorReply, Request};
 use crate::name::PanelName;
 use crate::panel::PanelReply;
+use crate::settings::PanelSettings;
 
 /// What a validated change does to the panel (row 6.6). Built only by
 /// [`plan_change`] (`port-to-rust` D6).

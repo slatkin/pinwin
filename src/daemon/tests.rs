@@ -18,7 +18,7 @@ use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::config::{Config, Keyboard, Layer, PanelOptions, PanelSettings};
+use crate::config::{Config, PanelOptions};
 use crate::daemon;
 use crate::daemon::registry::Registry;
 use crate::daemon::{PathError, SocketError, Source, client_socket_path_from, socket_path};
@@ -26,6 +26,7 @@ use crate::geometry::{Edge, ReserveMode, Size};
 use crate::ipc::{ErrorKind, ErrorReply, PanelStatus, Reply, Request};
 use crate::name::PanelName;
 use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
+use crate::settings::{Keyboard, Layer, PanelSettings};
 
 /// A unique scratch directory under the system temp dir, standing in for
 /// `XDG_RUNTIME_DIR`: the tests never touch the process environment and

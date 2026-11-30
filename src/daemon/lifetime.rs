@@ -40,12 +40,13 @@ use super::DaemonSocket;
 use super::connection;
 use super::registry::Registry;
 use crate::bus::{Bus, Event};
-use crate::config::{Config, DaemonSettings, PanelOptions, PanelSettings};
+use crate::config::{Config, DaemonSettings, PanelOptions};
 use crate::fd::owned_fd;
 use crate::ipc::{ErrorKind, ErrorReply, Reply};
 use crate::locked;
 use crate::name::PanelName;
 use crate::panel::{EventFd, PanelHandle};
+use crate::settings::PanelSettings;
 use crate::tray::TrayService;
 
 /// The daemon's shared lifetime (D12): what a connection thread needs to

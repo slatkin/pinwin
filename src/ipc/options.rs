@@ -14,10 +14,11 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Number;
 
 use super::{RequestError, gutter, optional_setting};
-use crate::config::{FocusRing, Keyboard, Layer, PanelOptions};
+use crate::config::PanelOptions;
 use crate::geometry::Amount;
 use crate::geometry::{Edge, GutterChange, ReserveMode, Size};
 use crate::name::PanelName;
+use crate::settings::{FocusRing, Keyboard, Layer};
 
 /// The run options on the wire (spec "Run options", D2, D13): the same text
 /// grammar as the config file and the command line, so a value cannot change

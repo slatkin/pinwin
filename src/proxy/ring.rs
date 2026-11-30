@@ -38,7 +38,7 @@ use wl_proxy::protocols::wayland::wl_surface::WlSurface;
 
 use super::commit::PanelSurfaceCommits;
 use super::routing::Routing;
-use crate::config::{FocusRing, Rgb};
+use crate::settings::{FocusRing, Rgb};
 
 /// The bytes of one ARGB8888 pixel, the ring buffer's format.
 const BYTES_PER_PIXEL: u32 = 4;

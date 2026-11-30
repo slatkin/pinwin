@@ -15,11 +15,11 @@ use wl_proxy::protocols::xdg_shell::xdg_wm_base::XdgWmBase;
 use wl_proxy::state::State;
 
 use super::ClientXdgSurface;
-use crate::config::PanelSettings;
 use crate::geometry::OutputSize;
 use crate::panel::AppId;
 use crate::proxy::popup::{ClientXdgPopup, ClientXdgPositioner};
 use crate::proxy::routing::Routing;
+use crate::settings::PanelSettings;
 
 /// A display-free state: the test mints proxy objects without a
 /// compositor (`port-to-rust` D10).

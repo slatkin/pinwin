@@ -10,8 +10,8 @@
 //! later apply agree. The decision is pure and display-free (`port-to-rust`
 //! D10), so its tests run without a compositor.
 
-use crate::config::PanelSettings;
 use crate::geometry::{Geometry, OutputSize, Size};
+use crate::settings::PanelSettings;
 
 /// What the panel window's first dock does about its size (D4, D9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,8 +51,8 @@ pub(in crate::proxy) fn decide(
 #[cfg(test)]
 mod tests {
     use super::{DockDecision, decide};
-    use crate::config::PanelSettings;
     use crate::geometry::{Edge, Geometry, OutputSize, Size};
+    use crate::settings::PanelSettings;
 
     /// An output of `width` by `height` logical pixels.
     fn output(width: u32, height: u32) -> OutputSize {

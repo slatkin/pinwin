@@ -13,12 +13,12 @@ use super::{
     EDGES, ICON_NAME, MenuModel, PanelMenu, PinwinTray, QUIT_LABEL, RESERVES, SHOWN_LABEL,
     edge_index, icon_for, reserve_index, theme_name,
 };
-use crate::config::PanelSettings;
 use crate::daemon::lifetime::Lifetime;
 use crate::geometry::{Edge, ReserveMode};
 use crate::guard::Poisoned;
 use crate::ipc::{PanelEntry, PanelStatus, Reply};
 use crate::name::PanelName;
+use crate::settings::PanelSettings;
 
 /// The panel name `name`.
 fn panel_name(name: &str) -> PanelName {

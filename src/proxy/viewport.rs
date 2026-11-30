@@ -732,8 +732,8 @@ mod tests {
     use wl_proxy::state::State;
 
     use super::{AppViewport, ClientWpViewporter, Kept, mirror_deferred};
-    use crate::config::PanelSettings;
     use crate::proxy::routing::Routing;
+    use crate::settings::PanelSettings;
 
     /// A display-free state: the test mints proxy objects without a
     /// compositor (`port-to-rust` D10).

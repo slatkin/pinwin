@@ -43,10 +43,10 @@ use super::hide;
 use super::mapping::keyboard_of;
 use super::routing::Routing;
 use crate::bus::Bus;
-use crate::config::{Keyboard, PanelSettings};
 use crate::ipc::Request;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
+use crate::settings::{Keyboard, PanelSettings};
 
 /// The interactivity a layer surface is created with (row 8.3): while a
 /// launch's deferral is pending the surface maps without the keyboard, and
@@ -143,11 +143,11 @@ mod tests {
 
     use super::{deferred_until_map, dock_interactivity, takes_keyboard_when_mapped};
     use crate::bus::{Bus, Event};
-    use crate::config::{Keyboard, PanelSettings};
     use crate::ipc::Request;
     use crate::name::PanelName;
     use crate::panel::PanelReply;
     use crate::proxy::routing::Routing;
+    use crate::settings::{Keyboard, PanelSettings};
 
     /// A panel name the events name.
     fn notes() -> PanelName {

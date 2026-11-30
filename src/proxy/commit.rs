@@ -422,10 +422,10 @@ mod tests {
     use wl_proxy::state::State;
 
     use super::{Change, CommitCoordinator, PanelSurfaceCommits};
-    use crate::config::PanelSettings;
     use crate::proxy::hide::BufferRelease;
     use crate::proxy::routing::Routing;
     use crate::proxy::viewport::{ClientWpViewport, ClientWpViewporter};
+    use crate::settings::PanelSettings;
 
     /// The `wl_surface` version a test mints its object with.
     const SURFACE_VERSION: u32 = 6;

@@ -67,12 +67,12 @@ use wl_proxy::object::{Object, ObjectCoreApi};
 use wl_proxy::state::{Destructor, State, StateError, StateHandler};
 
 use crate::bus::Bus;
-use crate::config::PanelSettings;
 use crate::daemon::lifetime::Lifetime;
 use crate::guard::{Poisoned, guard};
 use crate::ipc::{ErrorReply, PanelStatus, Request};
 use crate::name::PanelName;
 use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
+use crate::settings::PanelSettings;
 use lifetime::{PidFd, ends, exited_without_window, pidfd_watch};
 use registry::ClientDisplay;
 use routing::Routing;

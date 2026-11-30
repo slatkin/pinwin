@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use super::{Plan, app_size, needs_new_app_size, plan_change, resize_size};
 use crate::bus::{Bus, Event};
-use crate::config::{Layer, PanelSettings};
 use crate::geometry::Amount;
 use crate::geometry::{Edge, Gutters, OutputSize, ReserveMode, Size};
 use crate::ipc::{ErrorKind, Request};
@@ -12,6 +11,7 @@ use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::proxy::dock::size::DockDecision;
 use crate::proxy::routing::Routing;
+use crate::settings::{Layer, PanelSettings};
 
 /// An output of `width` by `height` logical pixels.
 fn output(width: u32, height: u32) -> OutputSize {

@@ -289,7 +289,7 @@ fn every_error_kind_has_its_wire_name() {
 #[test]
 fn a_status_reply_carries_the_panel_fields() {
     let status =
-        super::PanelStatus::new(crate::config::PanelSettings::built_in(), true, false, 640);
+        super::PanelStatus::new(crate::settings::PanelSettings::built_in(), true, false, 640);
     let reply = super::Reply::status(4242, vec![super::PanelEntry::new(notes(), 77, status)]);
     assert!(reply.is_ok());
     assert_eq!(
@@ -537,12 +537,12 @@ fn a_create_request_carries_the_run_options_and_its_reply_names_the_display() {
         edge: Some(crate::geometry::Edge::Right),
         size: crate::geometry::Size::percent(30),
         reserve: Some(crate::geometry::ReserveMode::Cover),
-        layer: Some(crate::config::Layer::Top),
-        keyboard: Some(crate::config::Keyboard::Exclusive),
+        layer: Some(crate::settings::Layer::Top),
+        keyboard: Some(crate::settings::Keyboard::Exclusive),
         output: Some("eDP-1".to_owned()),
         hidden: Some(true),
-        focus_ring: Some(crate::config::FocusRing::On {
-            color: crate::config::Rgb::new(0xda, 0xbc, 0x7f),
+        focus_ring: Some(crate::settings::FocusRing::On {
+            color: crate::settings::Rgb::new(0xda, 0xbc, 0x7f),
             width: std::num::NonZeroU32::MIN,
         }),
         ..crate::config::PanelOptions::default()

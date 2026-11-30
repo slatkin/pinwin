@@ -12,12 +12,12 @@ use wl_proxy::state::State;
 
 use super::{Attach, Hidden};
 use crate::bus::{Bus, Event};
-use crate::config::PanelSettings;
 use crate::ipc::Request;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::proxy::buffers::{PanelBuffers, Release};
 use crate::proxy::routing::Routing;
+use crate::settings::PanelSettings;
 
 /// A display-free state: the test mints proxy objects without a
 /// compositor (`port-to-rust` D10).

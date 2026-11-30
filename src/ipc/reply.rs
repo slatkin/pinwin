@@ -13,9 +13,9 @@
 
 use serde::{Deserialize, Serialize, Serializer};
 
-use crate::config::{Keyboard, Layer, PanelSettings};
 use crate::geometry::{Edge, ReserveMode, Size};
 use crate::name::PanelName;
+use crate::settings::{Keyboard, Layer, PanelSettings};
 
 /// The error kind of a failed reply (D13, spec "Request and reply format"):
 /// the closed set the daemon uses and the `kind` a client prints.

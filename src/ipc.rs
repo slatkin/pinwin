@@ -34,10 +34,11 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
 
-use crate::config::{Keyboard, Layer, PanelOptions};
+use crate::config::PanelOptions;
 use crate::geometry::Amount;
 use crate::geometry::{Edge, GutterChange, ReserveMode, Size};
 use crate::name::PanelName;
+use crate::settings::{Keyboard, Layer};
 
 mod client;
 mod options;

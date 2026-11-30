@@ -58,8 +58,8 @@ use super::output::Globals;
 use super::reserve::Reserve;
 use super::slot::{Route, Slot};
 use super::viewport::{StaticCrop, write_crop};
-use crate::config::{FocusRing, Keyboard, PanelSettings};
 use crate::geometry::{Geometry, HeldGap, OutputSize, Size};
+use crate::settings::{FocusRing, Keyboard, PanelSettings};
 
 mod xdg_surface;
 

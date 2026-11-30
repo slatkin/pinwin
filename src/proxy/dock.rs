@@ -52,10 +52,10 @@ use super::reserve::Reserve;
 use super::routing::Routing;
 use super::tween::{ConfigureRoute, is_running, route_configure};
 use crate::bus::Bus;
-use crate::config::PanelSettings;
 use crate::geometry::{Geometry, HeldGap};
 use crate::ipc::{ErrorKind, ErrorReply};
 use crate::name::PanelName;
+use crate::settings::PanelSettings;
 
 pub(super) mod size;
 

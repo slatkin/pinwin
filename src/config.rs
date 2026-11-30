@@ -31,6 +31,7 @@ use toml::Spanned;
 
 use crate::geometry::{Amount, Edge, Gutters, ReserveMode, Size};
 use crate::name::PanelName;
+use crate::settings::{FocusRing, Keyboard, Layer, PanelSettings, Rgb};
 
 /// The `[panel.defaults]` key: the table that applies to every panel, not to
 /// a panel named `defaults`. The two cannot coexist in one file.
@@ -68,28 +69,6 @@ pub const PANEL_KEYS: [&str; 13] = [
 #[cfg(test)]
 pub const DAEMON_KEYS: [&str; 1] = ["exit_when_idle"];
 
-/// The layer-shell layer a panel draws in (spec "Run options").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Layer {
-    Background,
-    Bottom,
-    Top,
-    Overlay,
-}
-
-impl Layer {
-    /// The layer's text in the setting grammar and on the wire.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Background => "background",
-            Self::Bottom => "bottom",
-            Self::Top => "top",
-            Self::Overlay => "overlay",
-        }
-    }
-}
-
 impl FromStr for Layer {
     type Err = InvalidValue;
 
@@ -100,27 +79,6 @@ impl FromStr for Layer {
             "top" => Ok(Self::Top),
             "overlay" => Ok(Self::Overlay),
             _ => Err(InvalidValue::new(raw, "background, bottom, top or overlay")),
-        }
-    }
-}
-
-/// The keyboard interactivity of the panel's layer surface (spec "Run
-/// options").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Keyboard {
-    None,
-    OnDemand,
-    Exclusive,
-}
-
-impl Keyboard {
-    /// The mode's text in the setting grammar and on the wire.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::OnDemand => "on-demand",
-            Self::Exclusive => "exclusive",
         }
     }
 }
@@ -136,38 +94,6 @@ impl FromStr for Keyboard {
             _ => Err(InvalidValue::new(raw, "none, on-demand or exclusive")),
         }
     }
-}
-
-/// An RGB colour from a `#RRGGBB` focus-ring setting, one byte per channel.
-/// Fields are private, so a value is always three bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rgb {
-    red: u8,
-    green: u8,
-    blue: u8,
-}
-
-impl Rgb {
-    #[must_use]
-    pub const fn new(red: u8, green: u8, blue: u8) -> Self {
-        Self { red, green, blue }
-    }
-
-    /// The three channels, red first, as the proxy writes them into the
-    /// ring's `wl_shm` buffer.
-    #[must_use]
-    pub const fn channels(self) -> [u8; 3] {
-        [self.red, self.green, self.blue]
-    }
-}
-
-/// The panel's focus ring (spec "Built-in defaults"): off, or a colour and a
-/// width in pixels. The width lives in a [`NonZeroU32`], so a ring of width
-/// zero is unrepresentable; `off` is its own variant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FocusRing {
-    Off,
-    On { color: Rgb, width: NonZeroU32 },
 }
 
 /// The widest focus ring the spec allows, in pixels (spec "Keyboard focus by
@@ -461,81 +387,13 @@ impl PanelOptions {
     }
 }
 
-/// A panel's resolved settings: the file and the options merged, every
-/// setting present. The fields are crate-visible so a live apply sets one
-/// of them with struct update syntax and leaves the rest alone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PanelSettings {
-    pub(crate) edge: Edge,
-    pub(crate) size: Size,
-    pub(crate) reserve: ReserveMode,
-    pub(crate) layer: Layer,
-    pub(crate) keyboard: Keyboard,
-    pub(crate) output: Option<String>,
-    pub(crate) hidden: bool,
-    pub(crate) focus_ring: FocusRing,
-    pub(crate) tween_ms: u32,
-    pub(crate) gutters: Gutters,
-}
-
+#[cfg(test)]
 impl PanelSettings {
     /// The built-in defaults (spec "Built-in defaults"): they are the merge
     /// of two empty tables and no options, so there is one definition.
-    #[cfg(test)]
     #[must_use]
     pub fn built_in() -> Self {
         resolve(&PanelOptions::default(), None, &PanelOptions::default())
-    }
-
-    #[must_use]
-    pub const fn edge(&self) -> Edge {
-        self.edge
-    }
-
-    #[must_use]
-    pub const fn size(&self) -> Size {
-        self.size
-    }
-
-    #[must_use]
-    pub const fn reserve(&self) -> ReserveMode {
-        self.reserve
-    }
-
-    #[must_use]
-    pub const fn layer(&self) -> Layer {
-        self.layer
-    }
-
-    #[must_use]
-    pub const fn keyboard(&self) -> Keyboard {
-        self.keyboard
-    }
-
-    /// The output the panel opens on; `None` lets the compositor choose.
-    #[must_use]
-    pub fn output(&self) -> Option<&str> {
-        self.output.as_deref()
-    }
-
-    #[must_use]
-    pub const fn hidden(&self) -> bool {
-        self.hidden
-    }
-
-    #[must_use]
-    pub const fn focus_ring(&self) -> FocusRing {
-        self.focus_ring
-    }
-
-    #[must_use]
-    pub const fn tween_ms(&self) -> u32 {
-        self.tween_ms
-    }
-
-    #[must_use]
-    pub const fn gutters(&self) -> Gutters {
-        self.gutters
     }
 }
 

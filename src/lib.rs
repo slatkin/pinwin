@@ -18,6 +18,7 @@ mod name;
 mod panel;
 mod proxy;
 mod run;
+mod settings;
 mod tray;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
