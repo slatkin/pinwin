@@ -11,8 +11,9 @@ use std::io::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::time::{Duration, Instant};
 
-use super::{CallError, ErrorKind, LineError, MAX_LINE, Reply, Request, read_line, write_line};
+use super::{CallError, LineError, MAX_LINE, Reply, Request, read_line, write_line};
 use crate::cli::{self, Command};
+use crate::control::{ErrorKind, ErrorReply, PanelStatus};
 use crate::geometry::GutterChange;
 use crate::name::PanelName;
 
@@ -189,7 +190,7 @@ fn an_unknown_command_is_invalid_request() {
         .expect_err("an unknown command");
     assert_eq!(error.kind(), ErrorKind::InvalidRequest);
     assert_eq!(
-        Reply::from(error).as_error().map(super::ErrorReply::kind),
+        Reply::from(error).as_error().map(ErrorReply::kind),
         Some(ErrorKind::InvalidRequest)
     );
 }
@@ -288,9 +289,8 @@ fn every_error_kind_has_its_wire_name() {
 /// with every field the spec names (spec "Status").
 #[test]
 fn a_status_reply_carries_the_panel_fields() {
-    let status =
-        super::PanelStatus::new(crate::settings::PanelSettings::built_in(), true, false, 640);
-    let reply = super::Reply::status(4242, vec![super::PanelEntry::new(notes(), 77, status)]);
+    let status = PanelStatus::new(crate::settings::PanelSettings::built_in(), true, false, 640);
+    let reply = super::Reply::status(4242, vec![super::PanelEntry::new(notes(), 77, &status)]);
     assert!(reply.is_ok());
     assert_eq!(
         reply.as_status().map(super::reply::StatusReply::pid),
@@ -338,7 +338,7 @@ fn an_over_long_line_is_refused() {
         .expect_err("a line over the limit");
     assert!(matches!(error, LineError::TooLong), "error = {error:?}");
     assert_eq!(
-        error.reply().as_error().map(super::ErrorReply::kind),
+        error.reply().as_error().map(ErrorReply::kind),
         Some(ErrorKind::InvalidRequest)
     );
     writer.join().expect("the writer finishes");
@@ -367,7 +367,7 @@ fn the_client_exchanges_one_request_and_reply() {
     )
     .expect("a reply");
     assert_eq!(
-        answer.reply().as_error().map(super::ErrorReply::kind),
+        answer.reply().as_error().map(ErrorReply::kind),
         Some(ErrorKind::NoPanel)
     );
     daemon.join().expect("the daemon finishes");

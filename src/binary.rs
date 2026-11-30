@@ -28,10 +28,11 @@ use std::sync::Arc;
 
 use crate::cli::Command;
 use crate::config::Config;
+use crate::control::ErrorKind;
 use crate::daemon::lifetime::{Daemon, Lifetime, SignalFd};
 use crate::daemon::{DaemonSocket, SocketError, Source};
 use crate::guard::{Poisoned, guard};
-use crate::ipc::{Answer, CallError, ErrorKind, Request, Subscription};
+use crate::ipc::{Answer, CallError, Request, Subscription};
 use crate::run::Exec;
 
 /// The usage line a refused command line ends with.

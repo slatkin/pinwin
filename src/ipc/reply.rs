@@ -13,61 +13,10 @@
 
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::control::{ErrorKind, ErrorReply, PanelStatus};
 use crate::geometry::{Edge, ReserveMode, Size};
 use crate::name::PanelName;
-use crate::settings::{Keyboard, Layer, PanelSettings};
-
-/// The error kind of a failed reply (D13, spec "Request and reply format"):
-/// the closed set the daemon uses and the `kind` a client prints.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ErrorKind {
-    /// The line is not a request: not JSON, an unknown `cmd`, a missing or
-    /// invalid panel, a field of the wrong type, or an over-long line.
-    InvalidRequest,
-    /// A known command carries a setting value outside the grammar.
-    InvalidValue,
-    /// The output cannot hold the geometry the command asks for.
-    InvalidLayout,
-    /// No panel has the requested name.
-    NoPanel,
-    /// A panel of that name already exists.
-    DuplicateName,
-    /// The config file is invalid (spec "Invalid config file").
-    InvalidConfig,
-    /// The daemon could not carry the command out.
-    Internal,
-}
-
-/// The `error` object of a failed reply: its kind and the message a client
-/// prints (D13).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ErrorReply {
-    kind: ErrorKind,
-    message: String,
-}
-
-impl ErrorReply {
-    #[must_use]
-    pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        Self {
-            kind,
-            message: message.into(),
-        }
-    }
-
-    /// The kind the client prints.
-    #[must_use]
-    pub const fn kind(&self) -> ErrorKind {
-        self.kind
-    }
-
-    /// The message the client prints.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-}
+use crate::settings::{Keyboard, Layer};
 
 /// The daemon's answer to one request (D13, spec "Request and reply
 /// format"): `{"ok":true}`, `{"ok":true,"pid":...,"panels":[...]}` for a
@@ -200,8 +149,73 @@ impl Reply {
         }
         reply
             .error
-            .map(Self::Error)
+            .map(|error| Self::Error(error.into()))
             .ok_or_else(|| "the failed reply has no error object".to_owned())
+    }
+}
+
+/// The wire spelling of an [`ErrorKind`] (D13): the snake-case names a client
+/// matches. The control enum carries no serde derive, so the names live here.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum WireKind {
+    InvalidRequest,
+    InvalidValue,
+    InvalidLayout,
+    NoPanel,
+    DuplicateName,
+    InvalidConfig,
+    Internal,
+}
+
+impl From<ErrorKind> for WireKind {
+    fn from(kind: ErrorKind) -> Self {
+        match kind {
+            ErrorKind::InvalidRequest => Self::InvalidRequest,
+            ErrorKind::InvalidValue => Self::InvalidValue,
+            ErrorKind::InvalidLayout => Self::InvalidLayout,
+            ErrorKind::NoPanel => Self::NoPanel,
+            ErrorKind::DuplicateName => Self::DuplicateName,
+            ErrorKind::InvalidConfig => Self::InvalidConfig,
+            ErrorKind::Internal => Self::Internal,
+        }
+    }
+}
+
+impl From<WireKind> for ErrorKind {
+    fn from(kind: WireKind) -> Self {
+        match kind {
+            WireKind::InvalidRequest => Self::InvalidRequest,
+            WireKind::InvalidValue => Self::InvalidValue,
+            WireKind::InvalidLayout => Self::InvalidLayout,
+            WireKind::NoPanel => Self::NoPanel,
+            WireKind::DuplicateName => Self::DuplicateName,
+            WireKind::InvalidConfig => Self::InvalidConfig,
+            WireKind::Internal => Self::Internal,
+        }
+    }
+}
+
+/// The `error` object on the wire: `{"kind","message"}` (spec "Request and
+/// reply format"). Borrowed when a reply is written, owned when it is read.
+#[derive(Deserialize, Serialize)]
+struct ErrorWire<M> {
+    kind: WireKind,
+    message: M,
+}
+
+impl<'a> From<&'a ErrorReply> for ErrorWire<&'a str> {
+    fn from(error: &'a ErrorReply) -> Self {
+        Self {
+            kind: error.kind().into(),
+            message: error.message(),
+        }
+    }
+}
+
+impl From<ErrorWire<String>> for ErrorReply {
+    fn from(error: ErrorWire<String>) -> Self {
+        Self::new(error.kind.into(), error.message)
     }
 }
 
@@ -213,7 +227,7 @@ impl Reply {
 struct ReplyJson<'a> {
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<&'a ErrorReply>,
+    error: Option<ErrorWire<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     display: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -249,7 +263,7 @@ impl Serialize for Reply {
             },
             Self::Error(error) => ReplyJson {
                 ok: false,
-                error: Some(error),
+                error: Some(ErrorWire::from(error)),
                 ..ReplyJson::default()
             },
         };
@@ -304,16 +318,16 @@ impl PanelEntry {
     /// The entry of the panel `name`, whose app has process ID `pid`, from
     /// what the panel reports about itself.
     #[must_use]
-    pub fn new(name: PanelName, pid: u32, status: PanelStatus) -> Self {
-        let settings = status.settings;
+    pub fn new(name: PanelName, pid: u32, status: &PanelStatus) -> Self {
+        let settings = status.settings();
         Self {
             name,
             pid,
-            shown: status.shown,
-            has_window: status.has_window,
+            shown: status.shown(),
+            has_window: status.has_window(),
             edge: settings.edge(),
             size: settings.size(),
-            width: status.width,
+            width: status.width(),
             reserve: settings.reserve(),
             layer: settings.layer(),
             keyboard: settings.keyboard(),
@@ -388,38 +402,13 @@ impl PanelEntry {
     }
 }
 
-/// What a panel reports about itself for a status reply (spec "Status"):
-/// its settings and its view state. The daemon's registry adds the name and
-/// the app's process ID, so a panel thread never needs either.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PanelStatus {
-    settings: PanelSettings,
-    shown: bool,
-    has_window: bool,
-    width: u32,
-}
-
-impl PanelStatus {
-    /// `settings` as they are now, whether the panel is shown, whether it
-    /// holds a window and its resolved width in pixels.
-    #[must_use]
-    pub const fn new(settings: PanelSettings, shown: bool, has_window: bool, width: u32) -> Self {
-        Self {
-            settings,
-            shown,
-            has_window,
-            width,
-        }
-    }
-}
-
 /// A reply as it arrives: the `ok` flag and, for a failure, the error
 /// object.
 #[derive(Deserialize)]
 struct ReplyLine {
     ok: bool,
     #[serde(default)]
-    error: Option<ErrorReply>,
+    error: Option<ErrorWire<String>>,
     #[serde(default)]
     display: Option<String>,
     #[serde(default)]

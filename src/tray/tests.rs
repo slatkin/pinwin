@@ -13,10 +13,11 @@ use super::{
     EDGES, ICON_NAME, MenuModel, PanelMenu, PinwinTray, QUIT_LABEL, RESERVES, SHOWN_LABEL,
     edge_index, icon_for, reserve_index, theme_name,
 };
+use crate::control::PanelStatus;
 use crate::daemon::lifetime::Lifetime;
 use crate::geometry::{Edge, ReserveMode};
 use crate::guard::Poisoned;
-use crate::ipc::{PanelEntry, PanelStatus, Reply};
+use crate::ipc::{PanelEntry, Reply};
 use crate::name::PanelName;
 use crate::settings::PanelSettings;
 
@@ -36,7 +37,7 @@ fn entry(name: &str, shown: bool, edge: Edge, reserve: ReserveMode) -> PanelEntr
     PanelEntry::new(
         panel_name(name),
         11,
-        PanelStatus::new(settings, shown, true, 640),
+        &PanelStatus::new(settings, shown, true, 640),
     )
 }
 
@@ -85,7 +86,7 @@ fn the_model_lists_panels_in_start_order_with_their_state() {
 /// model, so the menu keeps only "Quit pinwin" until the next refresh.
 #[test]
 fn an_error_reply_gives_an_empty_model() {
-    let reply = Reply::error(crate::ipc::ErrorKind::Internal, "no answer");
+    let reply = Reply::error(crate::control::ErrorKind::Internal, "no answer");
     assert_eq!(MenuModel::from_reply(&reply), MenuModel::default());
 }
 

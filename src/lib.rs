@@ -9,6 +9,7 @@ pub mod binary;
 mod bus;
 mod cli;
 mod config;
+mod control;
 mod daemon;
 mod fd;
 mod geometry;

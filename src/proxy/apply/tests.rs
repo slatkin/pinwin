@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use super::{Plan, app_size, needs_new_app_size, plan_change, resize_size};
 use crate::bus::{Bus, Event};
+use crate::control::ErrorKind;
 use crate::geometry::Amount;
 use crate::geometry::{Edge, Gutters, OutputSize, ReserveMode, Size};
-use crate::ipc::{ErrorKind, Request};
+use crate::ipc::Request;
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::proxy::dock::size::DockDecision;

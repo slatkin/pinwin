@@ -52,8 +52,8 @@ use super::reserve::Reserve;
 use super::routing::Routing;
 use super::tween::{ConfigureRoute, is_running, route_configure};
 use crate::bus::Bus;
+use crate::control::{ErrorKind, ErrorReply};
 use crate::geometry::{Geometry, HeldGap};
-use crate::ipc::{ErrorKind, ErrorReply};
 use crate::name::PanelName;
 use crate::settings::PanelSettings;
 

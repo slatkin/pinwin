@@ -25,8 +25,9 @@ use std::time::Duration;
 use super::lifetime::Lifetime;
 use crate::bus::Bus;
 use crate::config::PanelOptions;
+use crate::control::ErrorKind;
 use crate::guard::{Poisoned, guard};
-use crate::ipc::{self, ErrorKind, MAX_LINE, Reply, Request};
+use crate::ipc::{self, MAX_LINE, Reply, Request};
 use crate::name::PanelName;
 use crate::proxy::{self, StartError};
 

@@ -20,7 +20,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::ipc::{ErrorKind, ErrorReply, PanelEntry, Reply, Request};
+use crate::control::{ErrorKind, ErrorReply};
+use crate::ipc::{PanelEntry, Reply, Request};
 use crate::locked;
 use crate::name::PanelName;
 use crate::panel::{CommandError, PanelHandle, PanelReply, PendingCall};
@@ -196,7 +197,7 @@ fn entry(
     answer: Result<PanelReply, CommandError>,
 ) -> Result<PanelEntry, Reply> {
     match answer {
-        Ok(PanelReply::Status(status)) => Ok(PanelEntry::new(name.clone(), handle.pid(), status)),
+        Ok(PanelReply::Status(status)) => Ok(PanelEntry::new(name.clone(), handle.pid(), &status)),
         Ok(PanelReply::Refused(error)) => Err(Reply::Error(error)),
         Ok(PanelReply::Done) => Err(Reply::error(
             ErrorKind::Internal,

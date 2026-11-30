@@ -13,8 +13,9 @@ use std::time::Duration;
 use super::super::{geometry_of, needs_new_app_size};
 use super::{notes, output, planned, routing, settings};
 use crate::bus::{Bus, Event};
+use crate::control::ErrorKind;
 use crate::geometry::{Geometry, GutterChange, Gutters, HeldGap, Margins};
-use crate::ipc::{ErrorKind, Request};
+use crate::ipc::Request;
 use crate::panel::PanelReply;
 
 /// `set-gutters` changes the gutters a request names and keeps the rest as

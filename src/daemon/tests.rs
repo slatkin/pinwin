@@ -19,11 +19,12 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::config::{Config, PanelOptions};
+use crate::control::{ErrorKind, ErrorReply, PanelStatus};
 use crate::daemon;
 use crate::daemon::registry::Registry;
 use crate::daemon::{PathError, SocketError, Source, client_socket_path_from, socket_path};
 use crate::geometry::{Edge, ReserveMode, Size};
-use crate::ipc::{ErrorKind, ErrorReply, PanelStatus, Reply, Request};
+use crate::ipc::{Reply, Request};
 use crate::name::PanelName;
 use crate::panel::{AppId, Command, EventFd, PanelHandle, PanelReply};
 use crate::settings::{Keyboard, Layer, PanelSettings};

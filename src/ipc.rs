@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Number;
 
 use crate::config::PanelOptions;
+use crate::control::ErrorKind;
 use crate::geometry::Amount;
 use crate::geometry::{Edge, GutterChange, ReserveMode, Size};
 use crate::name::PanelName;
@@ -46,7 +47,7 @@ mod reply;
 mod requests;
 
 pub use client::{Answer, CallError, Subscription, call};
-pub use reply::{ErrorKind, ErrorReply, PanelEntry, PanelStatus, Reply};
+pub use reply::{PanelEntry, Reply};
 
 /// The largest request line in bytes, without its newline: a line over it
 /// gets error kind `invalid_request` and the daemon closes the connection

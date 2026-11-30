@@ -21,10 +21,11 @@ use std::thread::{self, JoinHandle};
 
 use super::{WAIT, answering_panel, defaults_status, temp_dir};
 use crate::config::{Config, PanelOptions};
+use crate::control::ErrorKind;
 use crate::daemon;
 use crate::daemon::lifetime::{Daemon, Lifetime, SignalFd, no_window_message, shutdown_signal};
 use crate::geometry::Size;
-use crate::ipc::{self, ErrorKind, Request};
+use crate::ipc::{self, Request};
 use crate::name::PanelName;
 
 /// The config file's name inside a test's scratch directory.
