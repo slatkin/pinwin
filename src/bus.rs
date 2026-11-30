@@ -2,14 +2,14 @@
 //! stream"): one bounded queue for each subscriber and the events a panel
 //! publishes.
 //!
-//! A subscriber's connection thread takes each event's line from its queue
-//! and writes it out (D13), after the success reply to its `subscribe`
-//! request. [`Bus::publish`] builds that JSON line once and shares it with
-//! every queue, so one event costs one line however many subscribers it
-//! reaches. [`Bus::publish`] never waits: it offers the line to every queue
-//! with `try_send`, and a queue that is full closes that subscriber (D12:
-//! "each subscriber has a bounded queue, and a full queue closes that
-//! subscriber"). A client that stops reading therefore holds
+//! A subscriber's connection thread takes each event from its queue and
+//! writes its JSON line out (D13), after the success reply to its `subscribe`
+//! request. The bus shares the typed [`Event`] and never encodes it, so the
+//! embed build carries no serde: the daemon's `subscribe` stream builds the
+//! line per subscriber. [`Bus::publish`] never waits: it offers the event to
+//! every queue with `try_send`, and a queue that is full closes that
+//! subscriber (D12: "each subscriber has a bounded queue, and a full queue
+//! closes that subscriber"). A client that stops reading therefore holds
 //! only its own queue and connection thread, never the daemon, a panel or
 //! another client (spec "Slow subscriber", "Clients cannot block the
 //! daemon").
@@ -18,11 +18,12 @@
 //! instead of the production depth (`port-to-rust` D10).
 
 use std::collections::BTreeMap;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
+#[cfg(feature = "daemon")]
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
+#[cfg(feature = "daemon")]
 use std::time::Duration;
-
-use serde::Serialize;
 
 use crate::locked;
 use crate::name::PanelName;
@@ -35,9 +36,11 @@ pub const QUEUE_DEPTH: usize = 64;
 /// One event of the stream (spec "Event stream"): a panel was added,
 /// removed, shown or hidden, its geometry changed, or it ended with no
 /// connection (row 7.4's `no_window`). Every event names the panel, which is
-/// the object `panel` of its JSON line.
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "event", rename_all = "kebab-case")]
+/// the object `panel` of its JSON line. The serde spelling is the daemon's
+/// only (add-embed-library DE5), so the embed build compiles no derive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "daemon", derive(serde::Serialize))]
+#[cfg_attr(feature = "daemon", serde(tag = "event", rename_all = "kebab-case"))]
 pub enum Event {
     /// A panel was added.
     Added { panel: PanelName },
@@ -56,19 +59,19 @@ pub enum Event {
     GeometryChanged { panel: PanelName },
 }
 
+#[cfg(feature = "daemon")]
 impl Event {
-    /// The one line every subscriber of this event receives: the JSON object
-    /// plus its newline (D13). Built once per publish and shared, so the
-    /// queues hold the same allocation (D12).
+    /// The line a subscriber receives for this event: the JSON object plus its
+    /// newline (D13). The `subscribe` stream builds it for each subscriber.
     ///
     /// # Panics
     ///
     /// Only if the `Serialize` impl fails, which no wire type here can do.
     #[must_use]
-    pub fn line(&self) -> Arc<str> {
+    pub fn line(&self) -> String {
         let mut line = serde_json::to_string(self).expect("an event is serializable");
         line.push('\n');
-        Arc::from(line)
+        line
     }
 }
 
@@ -84,8 +87,9 @@ pub struct Bus {
 /// again when its subscription drops or its queue fills.
 #[derive(Debug, Default)]
 struct Subscribers {
+    #[cfg(feature = "daemon")]
     next_id: u64,
-    queues: BTreeMap<u64, SyncSender<Arc<str>>>,
+    queues: BTreeMap<u64, SyncSender<Arc<Event>>>,
 }
 
 impl Bus {
@@ -107,6 +111,7 @@ impl Bus {
     }
 
     /// Add a subscriber and return the receiving end of its queue.
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub fn subscribe(&self) -> Subscription {
         let (queue, events) = mpsc::sync_channel(self.queue_depth);
@@ -121,21 +126,21 @@ impl Bus {
         }
     }
 
-    /// Give `event`'s line to every subscriber whose queue has room. A queue
-    /// that is full closes its subscriber (D12): its sender is dropped, so
-    /// the connection thread finishes the events it has and ends. Publishing
+    /// Give `event` to every subscriber whose queue has room. A queue that is
+    /// full closes its subscriber (D12): its sender is dropped, so the
+    /// connection thread finishes the events it has and ends. Publishing
     /// never waits, so a subscriber that stopped reading cannot hold the
     /// daemon (spec "Slow subscriber").
     pub fn publish(&self, event: &Event) {
         let mut subscribers = locked(&self.inner);
-        // No subscriber owes the event anything, so no line is built for it.
+        // No subscriber owes the event anything, so nothing is copied for it.
         if subscribers.queues.is_empty() {
             return;
         }
-        let line = event.line();
+        let shared = Arc::new(event.clone());
         let mut closed = Vec::new();
         for (id, queue) in &subscribers.queues {
-            match queue.try_send(Arc::clone(&line)) {
+            match queue.try_send(Arc::clone(&shared)) {
                 Ok(()) => {}
                 Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => closed.push(*id),
             }
@@ -155,7 +160,7 @@ impl Bus {
 
     /// How many subscribers the bus has, so a test can check that a closed
     /// connection freed its queue.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "daemon"))]
     #[must_use]
     pub fn subscriber_count(&self) -> usize {
         locked(&self.inner).queues.len()
@@ -170,21 +175,24 @@ impl Default for Bus {
 
 /// One subscriber's receiving end. Dropping it removes the queue from the
 /// bus, so a closed connection stops collecting events.
+#[cfg(feature = "daemon")]
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
-    events: Receiver<Arc<str>>,
+    events: Receiver<Arc<Event>>,
     inner: Arc<Mutex<Subscribers>>,
 }
 
+#[cfg(feature = "daemon")]
 impl Subscription {
-    /// Wait at most `timeout` for the next event's line: a line, the
-    /// timeout, or the bus closing this queue because it fell behind.
-    pub fn next(&self, timeout: Duration) -> Result<Arc<str>, RecvTimeoutError> {
+    /// Wait at most `timeout` for the next event: an event, the timeout, or
+    /// the bus closing this queue because it fell behind.
+    pub fn next(&self, timeout: Duration) -> Result<Arc<Event>, RecvTimeoutError> {
         self.events.recv_timeout(timeout)
     }
 }
 
+#[cfg(feature = "daemon")]
 impl Drop for Subscription {
     fn drop(&mut self) {
         locked(&self.inner).queues.remove(&self.id);

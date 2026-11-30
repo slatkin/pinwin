@@ -13,15 +13,28 @@ categories = ["command-line-utilities"]
 name = "pinwin"
 path = "src/lib.rs"
 
+# The `pinwin` binary is the daemon and its command line, so it needs the
+# `daemon` feature. Without it cargo skips the binary and builds only the
+# library (add-embed-library D5, row 3.3): `cargo build --no-default-features`
+# produces `libpinwin` and no executable, so there is no stub to run.
 [[bin]]
 name = "pinwin"
 path = "src/main.rs"
+required-features = ["daemon"]
+
+# The IPC and command-line tests run the real binary, so they need `daemon`
+# too; the library's own unit tests run under every feature set.
+[[test]]
+name = "command_line_ipc"
+path = "tests/command_line_ipc.rs"
+required-features = ["daemon"]
 
 [features]
-# The full daemon and binary. Dependencies become optional in a later unit
-# of add-embed-library; for now the features are plumbing only.
+# The full daemon: the socket, registry, tray and command line, plus the
+# serde and TOML dependencies only they use (add-embed-library DE5). The
+# embed library and the pure core compile without any of them.
 default = ["daemon"]
-daemon = []
+daemon = ["dep:ksni", "dep:toml", "dep:serde", "dep:serde_json"]
 # The in-process embedding API (add-embed-library); empty until its unit.
 embed = []
 
@@ -33,11 +46,11 @@ libc = "0.2"
 # The config file is TOML with `deny_unknown_fields`, so a typo names its line
 # (replace-terminal-with-app-host D13). Row 4.2 adds these; the IPC's
 # `serde_json` arrives with row 5.1, not here.
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive"], optional = true }
 # The IPC's one-JSON-object-per-line wire format (replace-terminal-with-app-host
-# D13, row 5.1).
-serde_json = "1"
-toml = { version = "1.1", default-features = false, features = ["parse", "std", "serde"] }
+# D13). Optional, enabled by `daemon` (add-embed-library row 3.1).
+serde_json = { version = "1", optional = true }
+toml = { version = "1.1", default-features = false, features = ["parse", "std", "serde"], optional = true }
 
 # The panel proxy (replace-terminal-with-app-host D1, D15): one State per
 # panel, with the Wayland and wlr protocol bindings the proxy and the panel
@@ -47,7 +60,7 @@ wl-proxy = { version = "0.1.5", features = ["suite-wayland-protocols", "suite-wl
 # The tray icon (replace-terminal-with-app-host D14, D15): ksni's blocking
 # API on `async-io`, not its default tokio runtime, so the daemon keeps one
 # thread for the tray and no async runtime of its own.
-ksni = { version = "0.3.6", default-features = false, features = ["blocking", "async-io"] }
+ksni = { version = "0.3.6", default-features = false, features = ["blocking", "async-io"], optional = true }
 
 # port-to-rust D5: panics must never cross the public API, so the unwind
 # runtime is required for the catch_unwind guards at every boundary. Setting

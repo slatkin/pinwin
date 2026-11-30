@@ -69,6 +69,7 @@ use wl_proxy::state::{Destructor, State, StateError, StateHandler};
 use crate::bus::Bus;
 use crate::control::Command;
 use crate::control::{ErrorReply, PanelStatus};
+#[cfg(feature = "daemon")]
 use crate::daemon::lifetime::Lifetime;
 use crate::guard::{Poisoned, guard};
 use crate::name::PanelName;
@@ -80,6 +81,7 @@ use routing::Routing;
 
 // The layer-shell check at daemon start (D12, spec "Wayland layer-shell is
 // required"), which `src/main.rs` calls before the socket bind.
+#[cfg(feature = "daemon")]
 pub(crate) mod check;
 
 // The D4 window-routing handlers and the pure slot rule they decide with.
@@ -187,6 +189,7 @@ const TICK: Duration = Duration::from_millis(100);
 
 /// Why a panel did not start (D2): its name is taken, or its socket or
 /// thread could not start.
+#[cfg(feature = "daemon")]
 #[derive(Debug)]
 pub enum StartError {
     /// A panel of that name exists already, which a `run` reports and
@@ -196,6 +199,7 @@ pub enum StartError {
     Io(io::Error),
 }
 
+#[cfg(feature = "daemon")]
 impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -205,14 +209,17 @@ impl fmt::Display for StartError {
     }
 }
 
+#[cfg(feature = "daemon")]
 impl std::error::Error for StartError {}
 
 /// One panel's socket (D2).
+#[cfg(feature = "daemon")]
 #[derive(Debug)]
 pub struct Started {
     display: String,
 }
 
+#[cfg(feature = "daemon")]
 impl Started {
     /// The display the app connects with (D2): the base name of the panel's
     /// socket, for `WAYLAND_DISPLAY`.
@@ -226,6 +233,7 @@ impl Started {
 /// and the app's pidfd, all served under the panic guard. Returns once the
 /// panel's socket exists and the daemon registered its handle, so the caller
 /// can hand `WAYLAND_DISPLAY` to the app.
+#[cfg(feature = "daemon")]
 pub fn spawn(
     name: PanelName,
     settings: PanelSettings,
@@ -293,6 +301,7 @@ pub fn spawn(
 /// Everything one panel's thread takes: the panel's name and settings, the
 /// app's pid, the daemon it reports its end to, and the two ends of the
 /// channels that connect it to the daemon (D1, D2, D12).
+#[cfg(feature = "daemon")]
 struct PanelThread {
     name: PanelName,
     settings: PanelSettings,
@@ -313,6 +322,7 @@ struct PanelThread {
 
 /// The panel thread: build the panel, hand its display back to [`spawn`] and
 /// serve it until it ends.
+#[cfg(feature = "daemon")]
 fn panel_thread(thread: PanelThread) {
     let PanelThread {
         name,
@@ -364,6 +374,7 @@ fn panel_thread(thread: PanelThread) {
 /// state on the way out, which closes the app's connections. The body's
 /// `Some` is the D3 report of an app that exited without a window (row 7.4,
 /// spec "Hand-off app is reported"); a panic is never that report.
+#[cfg(feature = "daemon")]
 fn guarded(lifetime: &Lifetime, name: &PanelName, body: impl FnOnce() -> Option<String>) {
     let poisoned = Poisoned::new();
     let no_window = if let Ok(no_window) = guard(&poisoned, body) {

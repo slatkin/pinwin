@@ -317,10 +317,9 @@ fn a_panel_without_a_window_reports_before_it_is_removed() {
         .expect("notes is free");
     assert_eq!(
         events.next(WAIT).expect("the added event arrives"),
-        Event::Added {
+        Arc::new(Event::Added {
             panel: name.clone()
-        }
-        .line()
+        })
     );
     assert_eq!(
         &*Event::NoWindow {
@@ -336,17 +335,15 @@ fn a_panel_without_a_window_reports_before_it_is_removed() {
     assert!(lifetime.panel_ended(&name, Some("myeditor")), "notes ended");
     assert_eq!(
         events.next(WAIT).expect("the no_window event arrives"),
-        Event::NoWindow {
+        Arc::new(Event::NoWindow {
             panel: name.clone()
-        }
-        .line()
+        })
     );
     assert_eq!(
         events.next(WAIT).expect("the removed event arrives"),
-        Event::Removed {
+        Arc::new(Event::Removed {
             panel: name.clone()
-        }
-        .line()
+        })
     );
     assert!(
         matches!(
@@ -374,19 +371,17 @@ fn a_panel_announces_its_add_and_end() {
         .expect("notes is free");
     assert_eq!(
         events.next(WAIT).expect("the added event arrives"),
-        Event::Added {
+        Arc::new(Event::Added {
             panel: name.clone()
-        }
-        .line()
+        })
     );
 
     assert!(lifetime.panel_ended(&name, None), "notes ended");
     assert_eq!(
         events.next(WAIT).expect("the removed event arrives"),
-        Event::Removed {
+        Arc::new(Event::Removed {
             panel: name.clone()
-        }
-        .line()
+        })
     );
     // A panel that had a connection gets no report (spec "A panel that had
     // a connection gets no notice"): no event follows `removed`.

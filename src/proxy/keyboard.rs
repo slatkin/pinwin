@@ -137,6 +137,7 @@ fn focus(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::time::Duration;
 
     use wl_proxy::protocols::wlr_layer_shell_unstable_v1::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1KeyboardInteractivity;
@@ -270,10 +271,9 @@ mod tests {
         assert!(!routing.hidden.is_hidden());
         assert_eq!(
             events.next(Duration::from_millis(100)),
-            Ok(Event::Shown {
+            Ok(Arc::new(Event::Shown {
                 panel: panel.clone()
-            }
-            .line())
+            }))
         );
     }
 

@@ -7,6 +7,7 @@
 //! The plan is display-free, so these tests run without a compositor
 //! (`port-to-rust` D10).
 
+use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
@@ -121,7 +122,7 @@ fn a_hidden_panel_stores_the_gutters_for_its_next_show() {
     );
     assert_eq!(
         events.next(Duration::from_millis(100)),
-        Ok(Event::GeometryChanged { panel }.line())
+        Ok(Arc::new(Event::GeometryChanged { panel }))
     );
 }
 

@@ -2,6 +2,7 @@
 //! without a compositor (`port-to-rust` D10).
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use wl_proxy::baseline::Baseline;
@@ -73,10 +74,9 @@ fn a_toggle_hides_then_shows_with_one_event_each() {
     assert!(routing.hidden.is_hidden());
     assert_eq!(
         events.next(Duration::from_millis(100)),
-        Ok(Event::Hidden {
+        Ok(Arc::new(Event::Hidden {
             panel: panel.clone()
-        }
-        .line())
+        }))
     );
     assert_eq!(
         super::answer(&routing, &Command::Toggle {}, &panel, &bus),
@@ -85,10 +85,9 @@ fn a_toggle_hides_then_shows_with_one_event_each() {
     assert!(!routing.hidden.is_hidden());
     assert_eq!(
         events.next(Duration::from_millis(100)),
-        Ok(Event::Shown {
+        Ok(Arc::new(Event::Shown {
             panel: panel.clone()
-        }
-        .line())
+        }))
     );
     assert_eq!(
         events.next(Duration::from_millis(50)),
@@ -118,10 +117,9 @@ fn showing_a_shown_panel_and_hiding_a_hidden_one_are_no_ops() {
     );
     assert_eq!(
         events.next(Duration::from_millis(100)),
-        Ok(Event::Hidden {
+        Ok(Arc::new(Event::Hidden {
             panel: panel.clone()
-        }
-        .line())
+        }))
     );
     assert_eq!(
         super::answer(&routing, &Command::Hide {}, &panel, &bus),

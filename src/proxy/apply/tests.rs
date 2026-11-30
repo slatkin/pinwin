@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
@@ -338,7 +339,7 @@ fn a_size_and_reserve_change_publishes_one_event() {
     assert_eq!(routing.settings().reserve(), ReserveMode::Cover);
     assert_eq!(
         events.next(Duration::from_millis(100)),
-        Ok(Event::GeometryChanged { panel }.line()),
+        Ok(Arc::new(Event::GeometryChanged { panel })),
         "one geometry-changed event for the panel"
     );
     assert_eq!(
@@ -582,7 +583,7 @@ fn a_successful_apply_publishes_the_geometry_change() {
     assert_eq!(reply, Some(PanelReply::Done));
     assert_eq!(
         events.next(Duration::from_millis(100)),
-        Ok(Event::GeometryChanged { panel }.line())
+        Ok(Arc::new(Event::GeometryChanged { panel }))
     );
 }
 
