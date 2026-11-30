@@ -439,6 +439,18 @@ impl OutputSize {
         })
     }
 
+    /// The output's width in logical pixels.
+    #[must_use]
+    pub const fn width(self) -> u32 {
+        self.width.get()
+    }
+
+    /// The output's height in logical pixels.
+    #[must_use]
+    pub const fn height(self) -> u32 {
+        self.height.get()
+    }
+
     /// The output's dimension across a panel on `edge`: its width on a side
     /// edge and its height on a top or bottom edge.
     #[must_use]

@@ -50,15 +50,13 @@
 //! the compositor does not answer or lacks it.
 
 use std::cell::Cell;
-use std::fmt;
 use std::io;
 use std::os::fd::AsRawFd;
 #[cfg(feature = "embed")]
 use std::os::fd::OwnedFd;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
-use std::thread;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use wl_proxy::acceptor::Acceptor;
@@ -66,20 +64,18 @@ use wl_proxy::baseline::Baseline;
 use wl_proxy::client::Client;
 use wl_proxy::client::ClientHandler;
 use wl_proxy::object::{Object, ObjectCoreApi};
-use wl_proxy::state::{Destructor, State, StateError, StateHandler};
+use wl_proxy::state::{Destructor, State, StateBuilder, StateError, StateHandler};
 
 use crate::bus::Bus;
 use crate::control::Command;
-use crate::control::{ErrorReply, PanelStatus};
-#[cfg(feature = "daemon")]
-use crate::daemon::lifetime::Lifetime;
-use crate::guard::{Poisoned, guard};
+use crate::control::PanelStatus;
 use crate::name::PanelName;
-use crate::panel::{AppId, EventFd, PanelHandle, PanelReply, Queued};
+use crate::panel::{AppId, EventFd, PanelReply, Queued};
 use crate::settings::PanelSettings;
 use lifetime::{PidFd, ends, exited_without_window, pidfd_entry};
 use registry::ClientDisplay;
 use routing::Routing;
+use size_cell::SharedOutputSize;
 
 // The layer-shell check at daemon start (D12, spec "Wayland layer-shell is
 // required"), which `src/main.rs` calls before the socket bind.
@@ -174,6 +170,22 @@ mod registry;
 // by its toplevel's route.
 mod decoration;
 
+// The daemon's panel start (D2, D12): `spawn`, its handle and the thread that
+// serves the panel under the panic guard.
+#[cfg(feature = "daemon")]
+mod start;
+#[cfg(feature = "daemon")]
+pub use start::{StartError, spawn};
+
+// The shared output-size cell (DE9, row 4.5): the panel thread publishes the
+// size it resolves against, and an embedder reads it.
+mod size_cell;
+
+// The explicit upstream connect (DE6, row 4.4): the embed host opens the
+// display's socket itself and hands its fd to the state.
+#[cfg(feature = "embed")]
+mod upstream;
+
 #[cfg(test)]
 mod tests;
 
@@ -188,204 +200,6 @@ const ACCEPTOR_TRIES: u32 = 1000;
 /// channel does not wake the eventfd, so the loop notices it at its next
 /// pass (D12, spec "Quit").
 const TICK: Duration = Duration::from_millis(100);
-
-/// Why a panel did not start (D2): its name is taken, or its socket or
-/// thread could not start.
-#[cfg(feature = "daemon")]
-#[derive(Debug)]
-pub enum StartError {
-    /// A panel of that name exists already, which a `run` reports and
-    /// leaves alone (spec "Duplicate name").
-    Refused(ErrorReply),
-    /// The panel's `State`, acceptor or thread failed.
-    Io(io::Error),
-}
-
-#[cfg(feature = "daemon")]
-impl fmt::Display for StartError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Refused(error) => f.write_str(error.message()),
-            Self::Io(error) => fmt::Display::fmt(error, f),
-        }
-    }
-}
-
-#[cfg(feature = "daemon")]
-impl std::error::Error for StartError {}
-
-/// One panel's socket (D2).
-#[cfg(feature = "daemon")]
-#[derive(Debug)]
-pub struct Started {
-    display: String,
-}
-
-#[cfg(feature = "daemon")]
-impl Started {
-    /// The display the app connects with (D2): the base name of the panel's
-    /// socket, for `WAYLAND_DISPLAY`.
-    #[must_use]
-    pub fn display(&self) -> &str {
-        &self.display
-    }
-}
-
-/// Start one panel's thread (D1, D2): its `State`, acceptor, command eventfd
-/// and the app's pidfd, all served under the panic guard. Returns once the
-/// panel's socket exists and the daemon registered its handle, so the caller
-/// can hand `WAYLAND_DISPLAY` to the app.
-#[cfg(feature = "daemon")]
-pub fn spawn(
-    name: PanelName,
-    settings: PanelSettings,
-    app: String,
-    pid: u32,
-    lifetime: &Arc<Lifetime>,
-) -> Result<Started, StartError> {
-    let (commands, incoming) = mpsc::channel::<Queued>();
-    let wake = Arc::new(EventFd::new().map_err(StartError::Io)?);
-    let app_id = AppId::default();
-    // The tray names the oldest panel's app, so it re-reads its icon when this
-    // app names itself. The callback holds the daemon weakly: the registry
-    // holds the handle, which holds the id, so a strong reference would keep
-    // the daemon alive through its own panel.
-    let changed_lifetime = Arc::downgrade(lifetime);
-    app_id.on_change(move || {
-        if let Some(lifetime) = changed_lifetime.upgrade() {
-            lifetime.update_tray();
-        }
-    });
-    let (ready, waited) = mpsc::sync_channel(1);
-    let (registered, start) = mpsc::sync_channel(1);
-    let thread_wake = Arc::clone(&wake);
-    let thread_lifetime = Arc::clone(lifetime);
-    let thread_name = name.clone();
-    let thread_app_id = app_id.clone();
-    thread::Builder::new()
-        .name(format!("pinwin panel {name}"))
-        .spawn(move || {
-            panel_thread(PanelThread {
-                name: thread_name,
-                settings,
-                app,
-                pid,
-                lifetime: thread_lifetime,
-                commands: incoming,
-                wake: thread_wake,
-                ready,
-                start,
-                app_id: thread_app_id,
-            });
-        })
-        .map_err(StartError::Io)?;
-    let display = waited
-        .recv()
-        .map_err(|error| StartError::Io(io::Error::other(error)))?
-        .map_err(StartError::Io)?;
-    // The handle is registered before the panel serves anything, so a
-    // refused name ends the thread without its end report: that report
-    // removes the registry entry of the name, which belongs to the panel
-    // that keeps running (spec "Duplicate name").
-    let handle = PanelHandle::new(pid, commands, wake, app_id);
-    match lifetime.add_panel(name, handle) {
-        Ok(()) => {
-            let _ = registered.send(true);
-            Ok(Started { display })
-        }
-        Err(error) => {
-            let _ = registered.send(false);
-            Err(StartError::Refused(error))
-        }
-    }
-}
-
-/// Everything one panel's thread takes: the panel's name and settings, the
-/// app's pid, the daemon it reports its end to, and the two ends of the
-/// channels that connect it to the daemon (D1, D2, D12).
-#[cfg(feature = "daemon")]
-struct PanelThread {
-    name: PanelName,
-    settings: PanelSettings,
-    /// The command's file name, which a report names (row 7.4, D3).
-    app: String,
-    pid: u32,
-    lifetime: Arc<Lifetime>,
-    commands: Receiver<Queued>,
-    wake: Arc<EventFd>,
-    ready: SyncSender<io::Result<String>>,
-    /// Whether the daemon registered the panel's handle, so the thread knows
-    /// its end report belongs to a panel of the registry (spec "Duplicate
-    /// name").
-    start: Receiver<bool>,
-    /// The hosted app's `app_id`, shared with the panel's handle (row 11.1).
-    app_id: AppId,
-}
-
-/// The panel thread: build the panel, hand its display back to [`spawn`] and
-/// serve it until it ends.
-#[cfg(feature = "daemon")]
-fn panel_thread(thread: PanelThread) {
-    let PanelThread {
-        name,
-        settings,
-        app,
-        pid,
-        lifetime,
-        commands,
-        wake,
-        ready,
-        start,
-        app_id,
-    } = thread;
-    let (panel, display) = match Panel::open(
-        &settings,
-        name.clone(),
-        app,
-        lifetime.bus().clone(),
-        Some(pid),
-        wake,
-        commands,
-        app_id,
-    ) {
-        Ok(panel) => panel,
-        Err(error) => {
-            let _ = ready.send(Err(error));
-            return;
-        }
-    };
-    if ready.send(Ok(display)).is_err() {
-        // The daemon stopped waiting for the panel, so it also dropped the
-        // handle: there is nobody to serve and the socket closes with this
-        // thread.
-        return;
-    }
-    if !matches!(start.recv(), Ok(true)) {
-        // The daemon refused the name, so no registry entry belongs to this
-        // panel and its end report would remove the panel that has the name
-        // (spec "Duplicate name"). Dropping the panel closes its socket.
-        return;
-    }
-    guarded(&lifetime, &name, move || panel.run());
-}
-
-/// Run one panel's loop under the panic guard (D5) and then report the
-/// panel's end (spec "Panic in one panel": that panel ends, other panels and
-/// the daemon keep working). The body owns the panel, so a panic drops its
-/// state on the way out, which closes the app's connections. The body's
-/// `Some` is the D3 report of an app that exited without a window (row 7.4,
-/// spec "Hand-off app is reported"); a panic is never that report.
-#[cfg(feature = "daemon")]
-fn guarded(lifetime: &Lifetime, name: &PanelName, body: impl FnOnce() -> Option<String>) {
-    let poisoned = Poisoned::new();
-    let no_window = if let Ok(no_window) = guard(&poisoned, body) {
-        no_window
-    } else {
-        eprintln!("pinwin: the panel '{name}' ended after a panic");
-        None
-    };
-    lifetime.panel_ended(name, no_window.as_deref());
-}
 
 /// What the loop does after it answers the commands that arrived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -444,13 +258,19 @@ struct Panel {
     /// The daemon's event bus, which a successful live apply publishes to
     /// (spec "Event stream").
     bus: Bus,
+    /// The output size the loop publishes each pass (DE9, row 4.5), which an
+    /// embedder reads.
+    output_size: SharedOutputSize,
 }
 
 impl Panel {
     /// Shared construction (row 4.3): the state, its handler and routing, and
-    /// the pidfd (D3, row 4.1: no pidfd without a process). No socket is
+    /// the pidfd (D3, row 4.1: no pidfd without a process). `builder` decides
+    /// how the state reaches the compositor: the daemon's default reads the
+    /// environment, and an embed host passes its own fd (DE6). No socket is
     /// attached yet, so the caller chooses how the app connects.
     fn build(
+        builder: StateBuilder,
         settings: &PanelSettings,
         name: PanelName,
         app: String,
@@ -459,10 +279,9 @@ impl Panel {
         wake: Arc<EventFd>,
         commands: Receiver<Queued>,
         app_id: AppId,
+        output_size: SharedOutputSize,
     ) -> io::Result<Self> {
-        let state = State::builder(Baseline::V6)
-            .build()
-            .map_err(|error| state_error(&error))?;
+        let state = builder.build().map_err(|error| state_error(&error))?;
         let destructor = state.create_destructor();
         let connections = Rc::new(Cell::new(0));
         let ever_connected = Rc::new(Cell::new(false));
@@ -487,6 +306,7 @@ impl Panel {
             name,
             app,
             bus,
+            output_size,
         })
     }
 
@@ -504,7 +324,18 @@ impl Panel {
         commands: Receiver<Queued>,
         app_id: AppId,
     ) -> io::Result<(Self, String)> {
-        let base = Self::build(settings, name, app, bus, pid, wake, commands, app_id)?;
+        let base = Self::build(
+            State::builder(Baseline::V6),
+            settings,
+            name,
+            app,
+            bus,
+            pid,
+            wake,
+            commands,
+            app_id,
+            size_cell::unknown(),
+        )?;
         // `create_acceptor` registers the socket in the state's own poll set
         // and accepts on `dispatch`, so this loop watches only the state's
         // poll fd instead of a fourth descriptor (D1).
@@ -536,11 +367,30 @@ impl Panel {
         wake: Arc<EventFd>,
         commands: Receiver<Queued>,
         app_id: AppId,
+        upstream: OwnedFd,
+        output_size: SharedOutputSize,
     ) -> io::Result<(Self, OwnedFd)> {
         let client_app_id = app_id.clone();
+        // The host's upstream fd (DE6) is the state's server, so no display
+        // environment variable is read.
+        let builder = State::builder(Baseline::V6).with_server_fd(&Rc::new(upstream));
         // No process is watched here (row 4.1), so the panel ends on the
         // channel's disconnect or the last connection's close (DE7).
-        let base = Self::build(settings, name, app, bus, None, wake, commands, app_id)?;
+        let base = Self::build(
+            builder,
+            settings,
+            name,
+            app,
+            bus,
+            None,
+            wake,
+            commands,
+            app_id,
+            output_size,
+        )?;
+        // An embedded panel starts disarmed (DE2, DE11): no toplevel docks
+        // until the host arms the capture.
+        base.routing.disarm();
         let (client, client_fd) = base.state.connect().map_err(|error| state_error(&error))?;
         install_client(
             &client,
@@ -584,6 +434,10 @@ impl Panel {
         // checked on every tick; a size arrival or the panel's `enter` also
         // resumes it.
         routing::resume_pending(&self.routing);
+        // DE9 (row 4.5): the loop publishes the size the panel resolves
+        // against once per pass, so an embedder's read is at most one pass
+        // behind the routing.
+        size_cell::publish(&self.output_size, self.routing.dock_output());
         let ready = self.wait(*app_exited, frame_wait)?;
         if ready.wake {
             self.wake.drain().map_err(io::Error::other)?;
@@ -639,6 +493,16 @@ impl Panel {
     fn answer(&self, command: &Command) -> PanelReply {
         match command {
             Command::Status => PanelReply::Status(self.status()),
+            #[cfg(feature = "embed")]
+            Command::ArmCapture(settings) => {
+                self.routing.arm(settings.clone());
+                PanelReply::Done
+            }
+            #[cfg(feature = "embed")]
+            Command::DisarmCapture => {
+                self.routing.disarm();
+                PanelReply::Done
+            }
             Command::SetOutput { output } => {
                 match dock::answer_set_output(&self.routing, output, &self.name, &self.bus) {
                     Ok(()) => PanelReply::Done,

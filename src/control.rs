@@ -9,8 +9,8 @@ use crate::settings::{Keyboard, Layer, PanelSettings};
 /// One command a panel carries out (add-embed-library DE3): the panel
 /// command of the wire stripped of its panel name, so the panel thread and an
 /// embedder share one vocabulary. Each payload matches its `ipc::Request`
-/// variant. The embed-only capture commands (`ArmCapture`, `DisarmCapture`)
-/// land with rows 5.1 and 5.2, their first constructor (DE11).
+/// variant. The embed-only capture commands (`ArmCapture`, `DisarmCapture`,
+/// DE11) are compiled for `embed` only: the daemon never sends them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     /// Show or hide the panel.
@@ -48,6 +48,14 @@ pub enum Command {
     SetKeyboard { keyboard: Keyboard },
     /// Report the panel's status.
     Status,
+    /// Arm the capture (DE11): the next toplevel that takes the slot docks
+    /// with these settings. A docked window keeps its own settings.
+    #[cfg(feature = "embed")]
+    ArmCapture(PanelSettings),
+    /// Disarm the capture (DE1, DE11): every later toplevel passes through,
+    /// and a docked window is left as it is.
+    #[cfg(feature = "embed")]
+    DisarmCapture,
 }
 
 /// The error kind of a failed reply (D13, spec "Request and reply format"):

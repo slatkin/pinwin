@@ -39,6 +39,19 @@ pub enum Route {
     PassedThrough,
 }
 
+/// Whether a new toplevel may take the slot (add-embed-library DE11). The
+/// daemon is armed from birth, so its behaviour is the slot rule alone; an
+/// embedded panel starts disarmed and passes every toplevel through until its
+/// host arms it (`ArmCapture`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capture {
+    /// A toplevel that finds the slot empty takes it.
+    Armed,
+    /// Every toplevel passes through, and a docked window is untouched.
+    #[cfg(feature = "embed")]
+    Disarmed,
+}
+
 impl Slot {
     /// An empty slot.
     #[must_use]
@@ -55,6 +68,17 @@ impl Slot {
                 Route::Panel
             }
             Self::Held { .. } => Route::PassedThrough,
+        }
+    }
+
+    /// Routes `window` under `capture` (DE11): a disarmed capture passes it
+    /// through and leaves the slot as it is, so a docked window keeps its
+    /// place; an armed capture routes it as [`Slot::route`] does.
+    pub fn route_captured(&mut self, capture: Capture, window: u64) -> Route {
+        match capture {
+            Capture::Armed => self.route(window),
+            #[cfg(feature = "embed")]
+            Capture::Disarmed => Route::PassedThrough,
         }
     }
 

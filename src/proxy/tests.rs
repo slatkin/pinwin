@@ -10,7 +10,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use super::guarded;
+use super::start::guarded;
 use crate::config::Config;
 use crate::control::ErrorKind;
 use crate::daemon::lifetime::Lifetime;

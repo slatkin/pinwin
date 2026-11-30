@@ -56,7 +56,7 @@ use super::dock;
 use super::dock::size::DockDecision;
 use super::output::Globals;
 use super::reserve::Reserve;
-use super::slot::{Route, Slot};
+use super::slot::{Capture, Route, Slot};
 use super::viewport::{StaticCrop, write_crop};
 use crate::geometry::{Geometry, HeldGap, OutputSize, Size};
 use crate::settings::{FocusRing, Keyboard, PanelSettings};
@@ -156,6 +156,13 @@ pub(super) struct Routing {
     /// a layout change validates against while the panel's own output has not
     /// reported one.
     docked_output: Cell<Option<OutputSize>>,
+    /// Whether a toplevel may take the slot (DE11): the daemon is armed from
+    /// birth, and an embedded panel is disarmed until its host arms it.
+    capture: Cell<Capture>,
+    /// The settings an arm stored for the next capture (DE11, row 5.2). A
+    /// docked window keeps its own settings, so these take effect when a
+    /// toplevel next takes the slot.
+    pending_settings: RefCell<Option<PanelSettings>>,
 }
 
 impl Routing {
@@ -189,6 +196,8 @@ impl Routing {
             last_resolved_across: Cell::new(None),
             pending_dock: RefCell::new(None),
             docked_output: Cell::new(None),
+            capture: Cell::new(Capture::Armed),
+            pending_settings: RefCell::new(None),
         })
     }
 
@@ -298,12 +307,39 @@ impl Routing {
     /// connection that took it, so a disconnect can free the slot.
     fn route(&self, window: u64, owner: Option<&Rc<Client>>) -> Route {
         let mut slot = self.slot.get();
-        let route = slot.route(window);
+        let route = slot.route_captured(self.capture.get(), window);
         if route == Route::Panel {
+            self.adopt_pending_settings();
             *self.slot_owner.borrow_mut() = owner.map(Rc::downgrade);
         }
         self.slot.set(slot);
         route
+    }
+
+    /// Takes the settings an arm stored (DE11, row 5.2) for the window that
+    /// is about to dock. Nothing is stored without an arm, so a daemon panel
+    /// keeps the settings it was born with.
+    fn adopt_pending_settings(&self) {
+        if let Some(settings) = self.pending_settings.borrow_mut().take() {
+            self.set_output_name(settings.output().map(str::to_owned));
+            self.hidden.set_hidden(settings.hidden());
+            self.set_settings(settings);
+        }
+    }
+
+    /// Arms the capture (DE11, row 5.2): the next toplevel that takes the slot
+    /// docks with `settings`.
+    #[cfg(feature = "embed")]
+    pub(super) fn arm(&self, settings: PanelSettings) {
+        *self.pending_settings.borrow_mut() = Some(settings);
+        self.capture.set(Capture::Armed);
+    }
+
+    /// Disarms the capture (DE1, DE11, row 5.2): every later toplevel passes
+    /// through. A docked window is untouched, since only the mode changes.
+    #[cfg(feature = "embed")]
+    pub(super) fn disarm(&self) {
+        self.capture.set(Capture::Disarmed);
     }
 
     /// Empties the slot when `window` is its own (D4).
