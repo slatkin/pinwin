@@ -88,21 +88,21 @@ per-instance user approval.
 
 ## Unit 6 — The embed API
 
-- [ ] 6.1 New `src/embed.rs` behind `feature = "embed"`: `Host`, `PanelOptions`,
+- [x] 6.1 New `src/embed.rs` behind `feature = "embed"`: `Host`, `PanelOptions`,
   `Reserve`, `PanelError`/`StartError` mapping per design DE10. `Host::start`
   spawns the panel thread with no pidfd, installs the socketpair client via
   `install_client`, returns `(Host, UnixStream)`; connect failure returns
   `StartError`, never exits.
-- [ ] 6.2 `open_panel`/`release_panel` send the arm/disarm commands;
+- [x] 6.2 `open_panel`/`release_panel` send the arm/disarm commands;
   `set_size`/`set_edge`/`set_gutters`/`set_reserve` synthesize typed commands
   over the channel with the fixed internal panel identity; `output_size` reads
   the shared cell. Guards at every public method boundary.
-- [ ] 6.3 `Drop` for `Host` ends the thread within one tick.
-- [ ] 6.4 Display-free tests: `PanelOptions`→`PanelSettings` mapping (fixed
+- [x] 6.3 `Drop` for `Host` ends the thread within one tick.
+- [x] 6.4 DROPPED (user rule: no automated tests; manual testing only): Display-free tests: `PanelOptions`→`PanelSettings` mapping (fixed
   overlay/on-demand), pixel validation errors, `Reserve`→`ReserveMode`,
   `Gutters`→`GutterChange` all-four-set, host↔stand-in-thread channel smoke
   test (the `daemon/tests.rs` pattern), refusal mapping.
-- [ ] 6.5 Rustdoc on the public API documenting DE1/DE2 (recreate-the-window
+- [x] 6.5 Rustdoc on the public API documenting DE1/DE2 (recreate-the-window
   contract) with examples as prose.
 - [ ] 6.6 Verify — full audit: `cargo build`, `cargo build --no-default-features
   --features embed`, `cargo tree -e normal --no-default-features --features
