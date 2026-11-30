@@ -24,7 +24,9 @@
 
 use std::rc::{Rc, Weak};
 
-use wl_proxy::object::{Object, ObjectUtils};
+#[cfg(feature = "daemon")]
+use wl_proxy::object::Object;
+use wl_proxy::object::ObjectUtils;
 use wl_proxy::protocols::xdg_shell::xdg_popup::{XdgPopup, XdgPopupHandler};
 use wl_proxy::protocols::xdg_shell::xdg_positioner::{XdgPositioner, XdgPositionerHandler};
 
@@ -101,12 +103,14 @@ impl ClientXdgPositioner {
     /// Holds the app's `destroy` until the popup that names this positioner
     /// exists (D9): a popup cannot be created from a positioner whose
     /// upstream object is gone.
+    #[cfg(feature = "daemon")]
     pub(super) fn hold_destroy(&mut self) {
         self.held = true;
     }
 
     /// Takes whether the app's `destroy` was held back (D9), so the caller
     /// finishes it once the popup exists.
+    #[cfg(feature = "daemon")]
     fn take_destroyed(&mut self) -> bool {
         std::mem::take(&mut self.destroyed)
     }
@@ -114,6 +118,7 @@ impl ClientXdgPositioner {
 
 /// Holds a `destroy` the app may still send for `positioner` until the popup
 /// it names exists (D9).
+#[cfg(feature = "daemon")]
 pub(super) fn hold_destroy(positioner: &Rc<XdgPositioner>) {
     if let Ok(mut handler) = positioner.try_get_handler_mut::<ClientXdgPositioner>() {
         handler.hold_destroy();
@@ -124,6 +129,7 @@ pub(super) fn hold_destroy(positioner: &Rc<XdgPositioner>) {
 /// positioner waited for the panel's first dock (D9): the upstream object
 /// outlived the request, so the popup could still be created from it, and it
 /// goes now.
+#[cfg(feature = "daemon")]
 pub(super) fn finish_deferred_destroy(positioner: &Rc<XdgPositioner>) {
     let Ok(mut handler) = positioner.try_get_handler_mut::<ClientXdgPositioner>() else {
         return;

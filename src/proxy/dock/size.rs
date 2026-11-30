@@ -22,6 +22,7 @@ pub(in crate::proxy) enum DockDecision {
         output: Option<OutputSize>,
     },
     /// A percent size needs its output, which is not known yet.
+    #[cfg(feature = "daemon")]
     Wait,
 }
 
@@ -35,6 +36,7 @@ pub(in crate::proxy) fn decide(
     let edge = settings.edge();
     let across = match settings.size() {
         Size::Pixels(px) => px.get(),
+        #[cfg(feature = "daemon")]
         Size::Percent(_) => {
             let Some(output) = output else {
                 return DockDecision::Wait;

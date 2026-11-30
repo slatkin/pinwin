@@ -56,13 +56,19 @@ use wl_proxy::protocols::wayland::wl_surface::WlSurface;
 
 use super::buffers::{PanelBuffers, Release, forward_destroy};
 use super::commit::PanelSurfaceCommits;
+#[cfg(feature = "daemon")]
 use super::mapping::{anchor_of, keyboard_of};
+#[cfg(feature = "daemon")]
 use super::ring;
 use super::routing::Routing;
 use super::syncobj::Points;
+#[cfg(feature = "daemon")]
 use crate::bus::{Bus, Event};
+#[cfg(feature = "daemon")]
 use crate::control::Command;
+#[cfg(feature = "daemon")]
 use crate::name::PanelName;
+#[cfg(feature = "daemon")]
 use crate::panel::PanelReply;
 
 /// The state the panel's hidden flag and the buffers it hides (D6): kept in
@@ -455,6 +461,7 @@ impl fmt::Debug for BufferRelease {
 /// The answer to `toggle`, `show` and `hide` (spec "Panel commands"): the
 /// state machine is here, the surface work goes through the commit
 /// coordinator. `None` for every other request, which the caller answers.
+#[cfg(feature = "daemon")]
 pub(super) fn answer(
     routing: &Rc<Routing>,
     command: &Command,
@@ -471,6 +478,7 @@ pub(super) fn answer(
 
 /// `toggle` hides a shown panel and shows a hidden one (spec "Hide", "Show a
 /// hidden panel").
+#[cfg(feature = "daemon")]
 fn toggle(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
     if routing.hidden.is_hidden() {
         show(routing, panel, bus)
@@ -482,6 +490,7 @@ fn toggle(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
 /// Hides a shown panel (spec "Hide", "Hide releases the reservation"): the
 /// surface commits a null buffer, the reserve's zone moves to zero, and the
 /// event goes out once. A hidden panel is unchanged (spec "Panel commands").
+#[cfg(feature = "daemon")]
 fn hide(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
     if routing.hidden.is_hidden() {
         return PanelReply::Done;
@@ -519,6 +528,7 @@ fn hide(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
 /// `on-demand` or `exclusive` panel takes the keyboard when the show maps it
 /// and a `none` panel does not (spec "Show takes focus", "Show in none
 /// mode"). A shown panel is unchanged (spec "Show a shown panel").
+#[cfg(feature = "daemon")]
 pub(super) fn show(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
     if !routing.hidden.is_hidden() {
         return PanelReply::Done;
@@ -580,6 +590,7 @@ pub(super) fn on_ack(routing: &Rc<Routing>, surface: &Rc<WlSurface>) {
 /// current geometry, so a show after a layout change applies that change and
 /// a show without one keeps the size the app already has (spec "Size
 /// untouched").
+#[cfg(feature = "daemon")]
 fn send_layer_state(routing: &Routing) {
     let Some(layer) = routing.panel_layer_surface() else {
         return;

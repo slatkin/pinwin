@@ -156,6 +156,7 @@ impl Reserve {
     /// the reservation"): the zone moves to zero and the held gap stays in
     /// the routing for the next show. The strip's size and anchors do not
     /// change, so a show restores the same strip.
+    #[cfg(feature = "daemon")]
     pub(super) fn release(&self) {
         self.layer_surface.send_set_exclusive_zone(0);
         self.surface.send_commit();

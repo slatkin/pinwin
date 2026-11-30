@@ -8,17 +8,26 @@ use std::num::NonZeroU32;
 
 use crate::geometry::{Edge, Gutters, ReserveMode, Size};
 
+/// The built-in tween duration in milliseconds (spec "Built-in defaults"),
+/// which the config file and an embedded panel without an explicit duration
+/// both use.
+pub(crate) const DEFAULT_TWEEN_MS: u32 = 200;
+
 /// The layer-shell layer a panel draws in (spec "Run options").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
+    #[cfg(feature = "daemon")]
     Background,
+    #[cfg(feature = "daemon")]
     Bottom,
+    #[cfg(feature = "daemon")]
     Top,
     Overlay,
 }
 
 impl Layer {
     /// The layer's text in the setting grammar and on the wire.
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -34,13 +43,16 @@ impl Layer {
 /// options").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keyboard {
+    #[cfg(feature = "daemon")]
     None,
     OnDemand,
+    #[cfg(feature = "daemon")]
     Exclusive,
 }
 
 impl Keyboard {
     /// The mode's text in the setting grammar and on the wire.
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {

@@ -9,8 +9,10 @@
 //! (`port-to-rust` D6), so every decision here is unit tested with no
 //! daemon; `src/cli.rs` is its first user.
 
+#[cfg(feature = "daemon")]
 use std::ffi::OsStr;
 use std::fmt;
+#[cfg(feature = "daemon")]
 use std::path::Path;
 
 /// The name rules as every message states them, so the two errors cannot
@@ -45,6 +47,7 @@ impl PanelName {
     /// the same rules as a given one; a command with no file name, or with
     /// one that is not a valid name, is an [`InvalidDefaultName`], whose
     /// message names `--name` (spec "Invalid default name").
+    #[cfg(feature = "daemon")]
     pub fn from_command(command: &OsStr) -> Result<PanelName, InvalidDefaultName> {
         let Some(file) = Path::new(command).file_name() else {
             return Err(InvalidDefaultName::NoFileName);
@@ -101,6 +104,7 @@ impl std::error::Error for InvalidName {}
 /// Why the command gave no usable default name (spec "Invalid default
 /// name"): the name the command implies cannot be used, and `--name` is the
 /// option that replaces it, so every message names `--name`.
+#[cfg(feature = "daemon")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InvalidDefaultName {
     /// The command has no file name to take, as `..` and `/` have none.
@@ -113,6 +117,7 @@ pub enum InvalidDefaultName {
     },
 }
 
+#[cfg(feature = "daemon")]
 impl fmt::Display for InvalidDefaultName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -129,6 +134,7 @@ impl fmt::Display for InvalidDefaultName {
     }
 }
 
+#[cfg(feature = "daemon")]
 impl std::error::Error for InvalidDefaultName {}
 
 #[cfg(test)]

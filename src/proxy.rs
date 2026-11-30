@@ -68,6 +68,7 @@ use wl_proxy::state::{Destructor, State, StateBuilder, StateError, StateHandler}
 
 use crate::bus::Bus;
 use crate::control::Command;
+#[cfg(feature = "daemon")]
 use crate::control::PanelStatus;
 use crate::name::PanelName;
 use crate::panel::{AppId, EventFd, PanelReply, Queued};
@@ -186,6 +187,11 @@ mod size_cell;
 #[cfg(feature = "embed")]
 mod upstream;
 
+// The embed host's panel start (DE6, DE7, DE8, row 6.1): the panel thread on
+// a socketpair and the handle the host's calls travel on.
+#[cfg(feature = "embed")]
+pub(crate) mod embed;
+
 #[cfg(test)]
 mod tests;
 
@@ -193,6 +199,7 @@ mod tests;
 /// display the app connects to is `wayland-1` unless another proxy already
 /// took it, and the panel's socket is one of the app's own files in the
 /// runtime directory.
+#[cfg(feature = "daemon")]
 const ACCEPTOR_TRIES: u32 = 1000;
 
 /// How long one pass waits for the state, the command eventfd and the pidfd.
@@ -314,6 +321,7 @@ impl Panel {
     /// The acceptor announces each app connection through `new_client`, which
     /// installs its handlers ([`install_client`]). Returns the panel and the
     /// `WAYLAND_DISPLAY` the app connects with.
+    #[cfg(feature = "daemon")]
     fn open(
         settings: &PanelSettings,
         name: PanelName,
@@ -433,6 +441,7 @@ impl Panel {
         // D9: a first dock that waits for an output size has its deadline
         // checked on every tick; a size arrival or the panel's `enter` also
         // resumes it.
+        #[cfg(feature = "daemon")]
         routing::resume_pending(&self.routing);
         // DE9 (row 4.5): the loop publishes the size the panel resolves
         // against once per pass, so an embedder's read is at most one pass
@@ -492,6 +501,7 @@ impl Panel {
     /// command succeeds without effect until its row gives it one.
     fn answer(&self, command: &Command) -> PanelReply {
         match command {
+            #[cfg(feature = "daemon")]
             Command::Status => PanelReply::Status(self.status()),
             #[cfg(feature = "embed")]
             Command::ArmCapture(settings) => {
@@ -503,16 +513,26 @@ impl Panel {
                 self.routing.disarm();
                 PanelReply::Done
             }
+            #[cfg(feature = "daemon")]
             Command::SetOutput { output } => {
                 match dock::answer_set_output(&self.routing, output, &self.name, &self.bus) {
                     Ok(()) => PanelReply::Done,
                     Err(error) => PanelReply::Refused(error),
                 }
             }
-            other => hide::answer(&self.routing, other, &self.name, &self.bus)
-                .or_else(|| keyboard::answer(&self.routing, other, &self.name, &self.bus))
-                .or_else(|| apply::answer(&self.routing, other, &self.name, &self.bus))
-                .unwrap_or(PanelReply::Done),
+            other => {
+                // The hide and keyboard modules answer the daemon's commands
+                // only: an embedded panel has none of them (DE10).
+                #[cfg(feature = "daemon")]
+                let answered: Option<PanelReply> =
+                    hide::answer(&self.routing, other, &self.name, &self.bus)
+                        .or_else(|| keyboard::answer(&self.routing, other, &self.name, &self.bus));
+                #[cfg(not(feature = "daemon"))]
+                let answered: Option<PanelReply> = None;
+                answered
+                    .or_else(|| apply::answer(&self.routing, other, &self.name, &self.bus))
+                    .unwrap_or(PanelReply::Done)
+            }
         }
     }
 
@@ -521,6 +541,7 @@ impl Panel {
     /// (D6), and a percent size resolves once the panel's output size is
     /// known (row 6.4, D9). The settings come from the routing, so a
     /// `set-output` shows in the reply (D11).
+    #[cfg(feature = "daemon")]
     fn status(&self) -> PanelStatus {
         let settings = self.routing.status_settings();
         let shown = !self.routing.hidden.is_hidden();

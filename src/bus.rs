@@ -31,6 +31,7 @@ use crate::name::PanelName;
 /// The queue depth of one subscriber (D12): deep enough for a burst of panel
 /// events, shallow enough that a client which stops reading holds only this
 /// many events before the bus closes it.
+#[cfg(feature = "daemon")]
 pub const QUEUE_DEPTH: usize = 64;
 
 /// One event of the stream (spec "Event stream"): a panel was added,
@@ -43,17 +44,22 @@ pub const QUEUE_DEPTH: usize = 64;
 #[cfg_attr(feature = "daemon", serde(tag = "event", rename_all = "kebab-case"))]
 pub enum Event {
     /// A panel was added.
+    #[cfg(feature = "daemon")]
     Added { panel: PanelName },
     /// A panel ended.
+    #[cfg(feature = "daemon")]
     Removed { panel: PanelName },
     /// A panel ended because its app exited without ever connecting, so the
     /// app may have handed its window to a running copy (row 7.4, D3, spec
     /// "Hand-off app is reported"). Published once, just before
     /// [`Event::Removed`].
+    #[cfg(feature = "daemon")]
     NoWindow { panel: PanelName },
     /// A panel was shown.
+    #[cfg(feature = "daemon")]
     Shown { panel: PanelName },
     /// A panel was hidden.
+    #[cfg(feature = "daemon")]
     Hidden { panel: PanelName },
     /// A panel's geometry changed.
     GeometryChanged { panel: PanelName },
@@ -79,6 +85,7 @@ impl Event {
 /// connection threads and the panels publish through the same queues.
 #[derive(Clone, Debug)]
 pub struct Bus {
+    #[cfg(feature = "daemon")]
     queue_depth: usize,
     inner: Arc<Mutex<Subscribers>>,
 }
@@ -96,12 +103,17 @@ impl Bus {
     /// A bus whose subscribers each queue [`QUEUE_DEPTH`] events.
     #[must_use]
     pub fn new() -> Self {
-        Self::with_queue_depth(QUEUE_DEPTH)
+        Self {
+            #[cfg(feature = "daemon")]
+            queue_depth: QUEUE_DEPTH,
+            inner: Arc::new(Mutex::new(Subscribers::default())),
+        }
     }
 
     /// A bus with a queue of `queue_depth` events for each subscriber. A
     /// depth of zero closes a subscriber that is not already waiting for an
     /// event on its next publish.
+    #[cfg(all(test, feature = "daemon"))]
     #[must_use]
     pub fn with_queue_depth(queue_depth: usize) -> Self {
         Self {

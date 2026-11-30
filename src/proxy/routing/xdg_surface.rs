@@ -18,7 +18,9 @@
 //! handler that needs its own object keeps it in a `Weak` field, so the
 //! xdg-surface handler closes no reference cycle.
 
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
+#[cfg(feature = "daemon")]
+use std::rc::Weak;
 
 use wl_proxy::object::{Object, ObjectCoreApi, ObjectUtils};
 use wl_proxy::protocols::wayland::wl_surface::WlSurface;
@@ -45,6 +47,7 @@ use crate::panel::AppId;
 /// with, held until the dock decides which branch the popup takes — a popup
 /// of the panel's layer surface when the panel docks, a normal popup when the
 /// window passes through.
+#[cfg(feature = "daemon")]
 struct PendingPopup {
     /// The popup's `xdg_surface`, already upstream so the app's commit
     /// follows it, with no role yet.
@@ -78,9 +81,11 @@ pub(in crate::proxy) struct ClientXdgSurface {
     app_id: AppId,
     /// The panel toplevel whose first dock waits for an output size (D9),
     /// kept local until [`ClientXdgSurface::resume`] docks or forwards it.
+    #[cfg(feature = "daemon")]
     pending_dock: Option<Rc<XdgToplevel>>,
     /// The popups the app created against that window while the dock waited
     /// (D9): the resume routes them once its branch is known.
+    #[cfg(feature = "daemon")]
     pending_popups: Vec<PendingPopup>,
 }
 
@@ -102,7 +107,9 @@ impl ClientXdgSurface {
             has_server: false,
             geometry: None,
             app_id,
+            #[cfg(feature = "daemon")]
             pending_dock: None,
+            #[cfg(feature = "daemon")]
             pending_popups: Vec::new(),
         }
     }
@@ -132,6 +139,7 @@ impl ClientXdgSurface {
     /// Forwards a toplevel that waited for its output size (D9): the local
     /// handler and the local role go, so the window becomes the normal window
     /// the proxy forwards.
+    #[cfg(feature = "daemon")]
     fn forward_pending(&mut self, id: &Rc<XdgToplevel>) {
         id.unset_handler();
         id.set_forward_to_server(true);
@@ -155,6 +163,7 @@ impl ClientXdgSurface {
     }
 
     /// Forgets the waiting dock and frees the slot it held (D9).
+    #[cfg(feature = "daemon")]
     fn abandon_pending(&mut self, id: &Rc<XdgToplevel>) {
         self.pending_dock = None;
         self.routing.clear_pending_dock(id.unique_id());
@@ -164,6 +173,7 @@ impl ClientXdgSurface {
     /// Holds a popup of this window until its first dock decides where the
     /// window goes (D9): nothing can be created upstream yet, because the
     /// popup has neither a layer surface to attach to nor an upstream parent.
+    #[cfg(feature = "daemon")]
     fn defer_popup(
         &mut self,
         owner: &Rc<XdgSurface>,
@@ -181,6 +191,7 @@ impl ClientXdgSurface {
 
     /// Drops the popups a waiting first dock held back (D9): a `destroy` the
     /// app asked for meanwhile goes out now.
+    #[cfg(feature = "daemon")]
     fn clear_pending_popups(&mut self) {
         for pending in self.pending_popups.drain(..) {
             super::super::popup::finish_deferred_destroy(&pending.positioner);
@@ -192,6 +203,7 @@ impl ClientXdgSurface {
     /// that reached its deadline takes any known output size or forwards the
     /// window when no output reported one. Nothing happens while the wait is
     /// still open.
+    #[cfg(feature = "daemon")]
     pub(super) fn resume(&mut self, routing: &Rc<Routing>, timed_out: bool) {
         let Some(id) = self.pending_dock.clone() else {
             return;
@@ -204,6 +216,7 @@ impl ClientXdgSurface {
         };
         let decision = match routing.dock_decision() {
             ready @ DockDecision::Ready { .. } => ready,
+            #[cfg(feature = "daemon")]
             DockDecision::Wait if timed_out => {
                 let Some(decision) = routing.fallback_dock_decision() else {
                     self.abandon_pending(&id);
@@ -213,6 +226,7 @@ impl ClientXdgSurface {
                 };
                 decision
             }
+            #[cfg(feature = "daemon")]
             DockDecision::Wait => return,
         };
         let DockDecision::Ready { geometry, output } = decision else {
@@ -344,6 +358,7 @@ impl ClientXdgSurface {
     /// becomes a popup of the panel's layer surface or a normal popup of the
     /// window that passed through. A `destroy` the app asked for meanwhile
     /// goes out after the popup that needed the positioner.
+    #[cfg(feature = "daemon")]
     fn route_pending_popups(&mut self) {
         for pending in std::mem::take(&mut self.pending_popups) {
             let Some(owner) = pending.owner.upgrade() else {
@@ -377,6 +392,7 @@ impl ClientXdgSurface {
 
 impl XdgSurfaceHandler for ClientXdgSurface {
     fn handle_destroy(&mut self, _slf: &Rc<XdgSurface>) {
+        #[cfg(feature = "daemon")]
         if let Some(id) = self.pending_dock.take() {
             self.abandon_pending(&id);
             // D9: the popups the waiting dock held back lose their parent.
@@ -421,6 +437,7 @@ impl XdgSurfaceHandler for ClientXdgSurface {
                 self.prepare_panel(id);
                 self.take_slot(&layer_shell, id, geometry, output);
             }
+            #[cfg(feature = "daemon")]
             DockDecision::Wait => {
                 // D9: a percent size waits for its output instead of docking
                 // at an invented one; an output event, the panel's `enter`
@@ -495,10 +512,12 @@ impl XdgSurfaceHandler for ClientXdgSurface {
             self.create_popup(id, None, Some(parent), None, positioner);
             return;
         };
+        #[cfg(feature = "daemon")]
         let waiting = parent_handler.pending_dock.is_some();
         let layer_surface = parent_handler.panel_layer_surface();
         let parent_geometry = parent_handler.geometry;
         drop(parent_handler);
+        #[cfg(feature = "daemon")]
         if waiting {
             // D9: the panel window's first dock still waits for its output
             // size, so the popup has neither a layer surface to attach to nor

@@ -38,10 +38,15 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use std::time::{Duration, Instant};
+#[cfg(feature = "daemon")]
+use std::time::Duration;
+#[cfg(feature = "daemon")]
+use std::time::Instant;
 
 use wl_proxy::client::Client;
-use wl_proxy::object::{ObjectCoreApi, ObjectUtils};
+use wl_proxy::object::ObjectCoreApi;
+#[cfg(feature = "daemon")]
+use wl_proxy::object::ObjectUtils;
 use wl_proxy::protocols::viewporter::wp_viewport::WpViewport;
 use wl_proxy::protocols::wayland::wl_output::WlOutput;
 use wl_proxy::protocols::wayland::wl_surface::WlSurface;
@@ -58,7 +63,9 @@ use super::output::Globals;
 use super::reserve::Reserve;
 use super::slot::{Capture, Route, Slot};
 use super::viewport::{StaticCrop, write_crop};
-use crate::geometry::{Geometry, HeldGap, OutputSize, Size};
+#[cfg(feature = "daemon")]
+use crate::geometry::Size;
+use crate::geometry::{Geometry, HeldGap, OutputSize};
 use crate::settings::{FocusRing, Keyboard, PanelSettings};
 
 mod xdg_surface;
@@ -69,11 +76,13 @@ pub(super) use xdg_surface::ClientXdgSurface;
 /// taking the first tracked size instead (D9). A normal compositor reports
 /// its outputs with the registry roundtrip, so this only bounds a missing or
 /// late announcement.
+#[cfg(feature = "daemon")]
 const DOCK_WAIT: Duration = Duration::from_millis(500);
 
 /// A panel window whose first dock waits for an output size (D9): the app
 /// surface whose handler holds the waiting toplevel, the slot's window id,
 /// and when the wait gives up.
+#[cfg(feature = "daemon")]
 struct PendingDock {
     xdg_surface: Weak<XdgSurface>,
     window: u64,
@@ -151,6 +160,7 @@ pub(super) struct Routing {
     /// sends when the resolution actually changed.
     last_resolved_across: Cell<Option<u32>>,
     /// The panel window whose first dock waits for an output size (D9).
+    #[cfg(feature = "daemon")]
     pending_dock: RefCell<Option<PendingDock>>,
     /// The output size the first dock resolved against (D9): the last resort
     /// a layout change validates against while the panel's own output has not
@@ -194,6 +204,7 @@ impl Routing {
             reserve_output: Cell::new(None),
             held_gap: RefCell::new(None),
             last_resolved_across: Cell::new(None),
+            #[cfg(feature = "daemon")]
             pending_dock: RefCell::new(None),
             docked_output: Cell::new(None),
             capture: Cell::new(Capture::Armed),
@@ -242,6 +253,7 @@ impl Routing {
 
     /// The output the panel is pinned to, by name (D11): `None` lets the
     /// compositor choose.
+    #[cfg(feature = "daemon")]
     pub(super) fn output(&self) -> Option<String> {
         self.output.borrow().clone()
     }
@@ -262,6 +274,7 @@ impl Routing {
 
     /// The settings a status reply reports (spec "Status"): the panel's
     /// settings with the live output a `set-output` may have changed (D11).
+    #[cfg(feature = "daemon")]
     pub(super) fn status_settings(&self) -> PanelSettings {
         PanelSettings {
             output: self.output(),
@@ -427,6 +440,7 @@ impl Routing {
     /// The decision a timed-out wait falls back to (D9): any tracked
     /// output's known size, in global-name order. `None` when no output has
     /// reported one, which forwards the window instead of inventing a size.
+    #[cfg(feature = "daemon")]
     pub(super) fn fallback_dock_decision(&self) -> Option<DockDecision> {
         self.globals
             .first_known_output_size()
@@ -435,7 +449,9 @@ impl Routing {
 
     /// The panel surface's geometry, when its size resolves now: its
     /// anchors, margins and size across its edge from the settings, with a
-    /// percent resolved against the panel's output size (D4, D9).
+    /// percent resolved against the panel's output size (D4, D9). `None`
+    /// while a percent size waits for its output.
+    #[cfg(feature = "daemon")]
     pub(super) fn geometry(&self) -> Option<Geometry> {
         match self.dock_decision() {
             DockDecision::Ready { geometry, .. } => Some(geometry),
@@ -443,9 +459,19 @@ impl Routing {
         }
     }
 
+    /// The panel surface's geometry. An embedded panel has only pixel sizes
+    /// (DE10), which resolve without an output, so the geometry is always
+    /// known and nothing waits (D4).
+    #[cfg(not(feature = "daemon"))]
+    pub(super) fn geometry(&self) -> Geometry {
+        let DockDecision::Ready { geometry, .. } = self.dock_decision();
+        geometry
+    }
+
     /// Records that the panel window's first dock waits for its output size
     /// (D9): the surface handler holds the toplevel, and the panel loop or an
     /// output event resumes it.
+    #[cfg(feature = "daemon")]
     pub(super) fn defer_dock(&self, xdg_surface: &Rc<XdgSurface>, window: u64) {
         *self.pending_dock.borrow_mut() = Some(PendingDock {
             xdg_surface: Rc::downgrade(xdg_surface),
@@ -455,6 +481,7 @@ impl Routing {
     }
 
     /// The waiting dock's surface, window and deadline, for the resume path.
+    #[cfg(feature = "daemon")]
     pub(super) fn pending_snapshot(&self) -> Option<(Weak<XdgSurface>, u64, Instant)> {
         self.pending_dock.borrow().as_ref().map(|pending| {
             (
@@ -466,6 +493,7 @@ impl Routing {
     }
 
     /// Forgets the waiting dock of `window`, when it is that window's (D9).
+    #[cfg(feature = "daemon")]
     pub(super) fn clear_pending_dock(&self, window: u64) {
         let mut pending = self.pending_dock.borrow_mut();
         if pending
@@ -494,6 +522,7 @@ impl Routing {
     /// The resolved width the status reply reports (spec "Status"): a pixel
     /// size as it is; a percent size once the panel's output size is known,
     /// 0 until then.
+    #[cfg(feature = "daemon")]
     pub(super) fn resolved_width(&self) -> u32 {
         let settings = self.settings();
         match self.globals.panel_output_size() {
@@ -635,6 +664,7 @@ impl Routing {
     /// resumes when the size decides it, and a docked panel whose output
     /// changed takes one re-apply pass.
     pub(super) fn on_output_size_ready(self: &Rc<Self>, global_name: u32) {
+        #[cfg(feature = "daemon")]
         resume_pending(self);
         if self.globals.panel_output() != Some(global_name) {
             return;
@@ -651,6 +681,7 @@ impl Routing {
         if !self.globals.set_panel_output(client_output_id) {
             return;
         }
+        #[cfg(feature = "daemon")]
         resume_pending(self);
         apply::reapply(self);
         dock::follow_reserve(self);
@@ -660,6 +691,7 @@ impl Routing {
     /// the reserve and the hidden buffers go, and the surface references clear.
     pub(super) fn on_panel_window_destroyed(&self, window: u64) {
         self.release(window);
+        #[cfg(feature = "daemon")]
         self.clear_pending_dock(window);
         self.docked_output.set(None);
         self.slot_owner.borrow_mut().take();
@@ -686,6 +718,7 @@ impl Routing {
 /// lane that can decide it — a size arrival, the panel's `enter`, an output
 /// removal, and the panel loop's tick, which also carries the wait's
 /// deadline. A wait still open does nothing.
+#[cfg(feature = "daemon")]
 pub(super) fn resume_pending(routing: &Rc<Routing>) {
     let Some((xdg_surface, window, deadline)) = routing.pending_snapshot() else {
         return;

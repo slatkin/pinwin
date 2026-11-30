@@ -50,7 +50,9 @@ use super::compose::Fraction;
 
 mod drive;
 
-pub(super) use drive::{Slot, advance, is_running, on_app_commit, start, stop};
+#[cfg(feature = "daemon")]
+pub(super) use drive::stop;
+pub(super) use drive::{Slot, advance, is_running, on_app_commit, start};
 
 /// The first serial the proxy mints for a configure it sends the app itself
 /// (D8). Serial values are opaque, so this starting point only makes a

@@ -46,8 +46,11 @@ use super::mapping::{anchor_of, layer_of};
 use super::routing::Routing;
 use crate::bus::Bus;
 use crate::control::{Command, ErrorKind, ErrorReply};
+#[cfg(feature = "daemon")]
 use crate::geometry::Amount;
-use crate::geometry::{Geometry, HeldGap, OutputSize, ReserveMode, Size};
+#[cfg(feature = "daemon")]
+use crate::geometry::Size;
+use crate::geometry::{Geometry, HeldGap, OutputSize, ReserveMode};
 use crate::name::PanelName;
 use crate::panel::PanelReply;
 use crate::settings::PanelSettings;
@@ -121,15 +124,18 @@ pub(super) fn answer(
 /// Whether `request` is one of the layout commands this module applies (row
 /// 6.6). Every one needs the panel's output size for its plan.
 fn is_layout_request(command: &Command) -> bool {
-    matches!(
+    let shared = matches!(
         command,
         Command::SetEdge { .. }
             | Command::SetSize { .. }
-            | Command::Resize { .. }
             | Command::SetGutters { .. }
             | Command::SetReserve { .. }
-            | Command::SetLayer { .. }
-    )
+    );
+    #[cfg(feature = "daemon")]
+    let daemon_only = matches!(command, Command::Resize { .. } | Command::SetLayer { .. });
+    #[cfg(not(feature = "daemon"))]
+    let daemon_only = false;
+    shared || daemon_only
 }
 
 /// The plan of one layout command (row 6.6): the settings the change would
@@ -156,6 +162,7 @@ fn plan_change(
             reserve: reserve.unwrap_or(current.reserve()),
             ..current.clone()
         },
+        #[cfg(feature = "daemon")]
         Command::Resize { by, reserve, .. } => PanelSettings {
             size: resize_size(current, *by, output).ok_or_else(resize_refused)?,
             reserve: reserve.unwrap_or(current.reserve()),
@@ -169,13 +176,17 @@ fn plan_change(
             reserve: *reserve,
             ..current.clone()
         },
+        #[cfg(feature = "daemon")]
         Command::SetLayer { layer, .. } => PanelSettings {
             layer: *layer,
             ..current.clone()
         },
         _ => return Ok(None),
     };
+    #[cfg(feature = "daemon")]
     let layer_changed = matches!(command, Command::SetLayer { .. });
+    #[cfg(not(feature = "daemon"))]
+    let layer_changed = false;
     let geometry = geometry_of(&next, output);
     geometry
         .validate(output)
@@ -212,7 +223,9 @@ fn plan_change(
 /// the panel has a `tween_ms` (D7, spec "Other fields snap").
 fn request_duration(command: &Command, panel_ms: u32) -> Option<u32> {
     let ms = match command {
-        Command::SetSize { ms, .. } | Command::Resize { ms, .. } => *ms,
+        Command::SetSize { ms, .. } => *ms,
+        #[cfg(feature = "daemon")]
+        Command::Resize { ms, .. } => *ms,
         _ => return None,
     };
     Some(super::tween::duration_ms(ms, panel_ms))
@@ -235,6 +248,7 @@ fn geometry_of(settings: &PanelSettings, output: OutputSize) -> Geometry {
 /// output keeps following it, and every other combination moves the pixels
 /// the two sides resolve to on `output`. `None` when the result is outside
 /// the size grammar, which is the `invalid_value` the client gets.
+#[cfg(feature = "daemon")]
 fn resize_size(current: &PanelSettings, by: Amount, output: OutputSize) -> Option<Size> {
     let edge = current.edge();
     let magnitude = by.size();
@@ -263,6 +277,7 @@ fn resize_size(current: &PanelSettings, by: Amount, output: OutputSize) -> Optio
 /// The refusal of a `resize` whose result is outside the size grammar (spec
 /// "Size values"): a panel is at least one pixel wide, or one to a hundred
 /// percent of its output.
+#[cfg(feature = "daemon")]
 fn resize_refused() -> ErrorReply {
     ErrorReply::new(
         ErrorKind::InvalidValue,

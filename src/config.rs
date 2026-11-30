@@ -31,7 +31,7 @@ use toml::Spanned;
 
 use crate::geometry::{Amount, Edge, Gutters, ReserveMode, Size};
 use crate::name::PanelName;
-use crate::settings::{FocusRing, Keyboard, Layer, PanelSettings, Rgb};
+use crate::settings::{DEFAULT_TWEEN_MS, FocusRing, Keyboard, Layer, PanelSettings, Rgb};
 
 /// The `[panel.defaults]` key: the table that applies to every panel, not to
 /// a panel named `defaults`. The two cannot coexist in one file.
@@ -539,7 +539,7 @@ fn resolve(
         output: merged.output,
         hidden: merged.hidden.unwrap_or(false),
         focus_ring: merged.focus_ring.unwrap_or_else(default_focus_ring),
-        tween_ms: merged.tween_ms.unwrap_or(200),
+        tween_ms: merged.tween_ms.unwrap_or(DEFAULT_TWEEN_MS),
         gutters: Gutters::new(
             merged.gutter_left.unwrap_or(0),
             merged.gutter_right.unwrap_or(0),

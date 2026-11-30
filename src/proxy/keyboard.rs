@@ -33,20 +33,31 @@
 //! The launch and mode mapping is display-free, so the tests run without a
 //! compositor (`port-to-rust` D10).
 
+#[cfg(feature = "daemon")]
 use std::rc::Rc;
 
+#[cfg(feature = "daemon")]
 use wl_proxy::object::ObjectUtils;
 use wl_proxy::protocols::wlr_layer_shell_unstable_v1::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1KeyboardInteractivity;
 
+#[cfg(feature = "daemon")]
 use super::commit::PanelSurfaceCommits;
+#[cfg(feature = "daemon")]
 use super::hide;
 use super::mapping::keyboard_of;
+#[cfg(feature = "daemon")]
 use super::routing::Routing;
+#[cfg(feature = "daemon")]
 use crate::bus::Bus;
+#[cfg(feature = "daemon")]
 use crate::control::Command;
+#[cfg(feature = "daemon")]
 use crate::name::PanelName;
+#[cfg(feature = "daemon")]
 use crate::panel::PanelReply;
-use crate::settings::{Keyboard, PanelSettings};
+use crate::settings::Keyboard;
+#[cfg(feature = "daemon")]
+use crate::settings::PanelSettings;
 
 /// The interactivity a layer surface is created with (row 8.3): while a
 /// launch's deferral is pending the surface maps without the keyboard, and
@@ -78,11 +89,18 @@ pub(super) const fn deferred_until_map(keyboard: Keyboard) -> bool {
 /// (spec "Show takes focus", "Show in none mode"): `on-demand` and
 /// `exclusive` do, `none` never does.
 pub(super) const fn takes_keyboard_when_mapped(keyboard: Keyboard) -> bool {
-    !matches!(keyboard, Keyboard::None)
+    match keyboard {
+        #[cfg(feature = "daemon")]
+        Keyboard::None => false,
+        Keyboard::OnDemand => true,
+        #[cfg(feature = "daemon")]
+        Keyboard::Exclusive => true,
+    }
 }
 
 /// The answer to `set-keyboard` and `focus` (spec "Panel commands"):
 /// `None` for every other request, which the caller answers.
+#[cfg(feature = "daemon")]
 pub(super) fn answer(
     routing: &Rc<Routing>,
     command: &Command,
@@ -101,6 +119,7 @@ pub(super) fn answer(
 /// reply, and the layer surface the window already docks with re-sends it
 /// through the commit coordinator (D7). The app keeps its window, its size
 /// and its process.
+#[cfg(feature = "daemon")]
 fn set(routing: &Rc<Routing>, keyboard: Keyboard) -> PanelReply {
     routing.set_settings(PanelSettings {
         keyboard,
@@ -128,6 +147,7 @@ fn set(routing: &Rc<Routing>, keyboard: Keyboard) -> PanelReply {
 /// (spec "Focus", "Show takes focus", "Show in none mode"). A shown panel
 /// is left alone: layer shell has no request that grants the keyboard to a
 /// mapped surface, and only a new map does.
+#[cfg(feature = "daemon")]
 fn focus(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
     if !routing.hidden.is_hidden() {
         return PanelReply::Done;

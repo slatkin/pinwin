@@ -21,7 +21,9 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::control::{Command, ErrorReply, PanelStatus};
+#[cfg(feature = "daemon")]
+use crate::control::PanelStatus;
+use crate::control::{Command, ErrorReply};
 use crate::fd::owned_fd;
 use crate::locked;
 
@@ -36,6 +38,7 @@ pub enum PanelReply {
     /// hold (`invalid_layout`).
     Refused(ErrorReply),
     /// The panel's settings and view state, for a [`Command::Status`].
+    #[cfg(feature = "daemon")]
     Status(PanelStatus),
 }
 
@@ -135,6 +138,7 @@ impl AppId {
     }
 
     /// The app id the panel window last set, or `None` before it sets one.
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub fn get(&self) -> Option<String> {
         locked(&self.0).value.clone()
@@ -142,6 +146,7 @@ impl AppId {
 
     /// Call `changed` after every later change, so the daemon can refresh the
     /// tray icon when the app names itself or renames itself.
+    #[cfg(feature = "daemon")]
     pub fn on_change(&self, changed: impl Fn() + Send + Sync + 'static) {
         locked(&self.0).changed = Some(Arc::new(changed));
     }
@@ -156,9 +161,11 @@ impl AppId {
 /// daemon").
 #[derive(Debug)]
 pub struct PanelHandle {
+    #[cfg(feature = "daemon")]
     pid: u32,
     commands: Sender<Queued>,
     wake: Arc<EventFd>,
+    #[cfg(feature = "daemon")]
     app_id: AppId,
 }
 
@@ -166,6 +173,7 @@ impl PanelHandle {
     /// The handle of the panel whose app has process ID `pid`, with the
     /// channel the panel thread reads, the eventfd it polls and the app id the
     /// panel thread records, so the registry and the tray read the same value.
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub fn new(pid: u32, commands: Sender<Queued>, wake: Arc<EventFd>, app_id: AppId) -> Self {
         Self {
@@ -176,14 +184,25 @@ impl PanelHandle {
         }
     }
 
+    /// The handle of an embedded panel (DE7), which has no app process to
+    /// report and no registry to name it in, so it keeps no process ID or app
+    /// id.
+    #[cfg(feature = "embed")]
+    #[must_use]
+    pub const fn without_process(commands: Sender<Queued>, wake: Arc<EventFd>) -> Self {
+        Self { commands, wake }
+    }
+
     /// The app's process ID, as `pinwin run` reported it (D2, spec
     /// "Status").
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub const fn pid(&self) -> u32 {
         self.pid
     }
 
     /// The hosted app's `app_id` as its panel window last set it (row 11.1).
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub fn app_id(&self) -> Option<String> {
         self.app_id.get()

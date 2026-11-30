@@ -164,6 +164,7 @@ impl PanelSurfaceCommits {
 
     /// Clears the launch deferral (row 8.3): a show or a `set-keyboard` sends
     /// the mode itself, so the first map must not send it again.
+    #[cfg(feature = "daemon")]
     pub(super) fn clear_keyboard_deferral(&self) {
         self.defer_keyboard.set(false);
     }

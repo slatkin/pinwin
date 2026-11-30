@@ -205,6 +205,7 @@ pub struct GutterChange {
 impl GutterChange {
     /// Whether the change names no gutter, which the `set-gutters` command
     /// refuses (spec "No gutter field", D7).
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.top.is_none() && self.bottom.is_none() && self.left.is_none() && self.right.is_none()
@@ -283,6 +284,7 @@ pub enum ReserveMode {
 
 impl ReserveMode {
     /// The mode's text in the setting grammar and on the wire.
+    #[cfg(feature = "daemon")]
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -296,11 +298,14 @@ impl ReserveMode {
 /// A percent of the output's length across the panel's edge, from 1 to 100
 /// (spec "Size values").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg(feature = "daemon")]
 pub struct Percent(NonZeroU32);
 
+#[cfg(feature = "daemon")]
 impl Percent {
     /// A percent from 1 to 100; zero and anything above 100 is `None`.
     #[must_use]
+    #[cfg(feature = "daemon")]
     pub fn new(percent: u32) -> Option<Self> {
         NonZeroU32::new(percent)
             .filter(|value| value.get() <= 100)
@@ -324,6 +329,7 @@ pub enum Size {
     /// A whole number of logical pixels, at least one.
     Pixels(NonZeroU32),
     /// A percent of the output's length across the panel's edge.
+    #[cfg(feature = "daemon")]
     Percent(Percent),
 }
 
@@ -336,6 +342,7 @@ impl Size {
 
     /// A size of `percent` of the output; anything outside 1..=100 is `None`.
     #[must_use]
+    #[cfg(feature = "daemon")]
     pub fn percent(percent: u32) -> Option<Self> {
         Percent::new(percent).map(Self::Percent)
     }
@@ -349,8 +356,13 @@ impl Size {
     /// the zero that [`Size::pixels`] refuses.
     #[must_use]
     pub const fn resolve(self, edge: Edge, output: OutputSize) -> u32 {
+        // Without percent sizes (an embedded panel has none, DE10) the edge
+        // and the output are not needed.
+        #[cfg(not(feature = "daemon"))]
+        let _ = (edge, output);
         match self {
             Self::Pixels(px) => px.get(),
+            #[cfg(feature = "daemon")]
             Self::Percent(percent) => {
                 let across = output.across(edge);
                 let rate = percent.get();
@@ -366,55 +378,10 @@ impl Size {
     }
 }
 
-/// A relative size change for `pinwin resize`: the magnitude uses the size
-/// grammar and the sign sets the direction, so `-40px` shrinks by 40 pixels
-/// and `+10%` grows by ten percent (spec "Size values").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Amount {
-    sign: Sign,
-    size: Size,
-}
-
-/// The direction of a [`Amount`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sign {
-    Grow,
-    Shrink,
-}
-
-impl Amount {
-    /// A growing change of `size`: the wire's positive form and the `+` of
-    /// the command line (spec "Size values").
-    #[must_use]
-    pub const fn grow(size: Size) -> Self {
-        Self {
-            sign: Sign::Grow,
-            size,
-        }
-    }
-
-    /// A shrinking change of `size`: the wire's negative form and the `-` of
-    /// the command line (spec "Size values").
-    #[must_use]
-    pub const fn shrink(size: Size) -> Self {
-        Self {
-            sign: Sign::Shrink,
-            size,
-        }
-    }
-
-    /// The magnitude, in the same forms as a size.
-    #[must_use]
-    pub const fn size(self) -> Size {
-        self.size
-    }
-
-    /// Whether the change removes length; without it the change adds.
-    #[must_use]
-    pub const fn shrinks(self) -> bool {
-        matches!(self.sign, Sign::Shrink)
-    }
-}
+#[cfg(feature = "daemon")]
+mod amount;
+#[cfg(feature = "daemon")]
+pub use amount::Amount;
 
 /// A monitor's logical size in pixels, at least one along each axis.
 ///

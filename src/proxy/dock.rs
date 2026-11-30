@@ -51,9 +51,12 @@ use super::mapping::{anchor_of, layer_of};
 use super::reserve::Reserve;
 use super::routing::Routing;
 use super::tween::{ConfigureRoute, is_running, route_configure};
+#[cfg(feature = "daemon")]
 use crate::bus::Bus;
+#[cfg(feature = "daemon")]
 use crate::control::{ErrorKind, ErrorReply};
 use crate::geometry::{Geometry, HeldGap};
+#[cfg(feature = "daemon")]
 use crate::name::PanelName;
 use crate::settings::PanelSettings;
 
@@ -66,6 +69,7 @@ const NAMESPACE: &str = "pinwin";
 
 /// What a `set-output` request resolves to (D11, spec "Unknown output").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg(feature = "daemon")]
 pub(super) enum SetOutputDecision {
     /// The name matches a tracked output: the panel pins to the global it
     /// was bound under.
@@ -80,6 +84,7 @@ pub(super) enum SetOutputDecision {
 /// name is refused. `tracked` lists each tracked output's global name and
 /// the compositor name it has announced, if any — an output that has not
 /// announced a name yet matches nothing.
+#[cfg(feature = "daemon")]
 pub(super) fn set_output_decision(
     requested: &str,
     tracked: &[(u32, Option<String>)],
@@ -270,13 +275,15 @@ pub(super) fn redock(routing: &Rc<Routing>, output_global: Option<u32>) {
     // known, so a size that resolves differently arrives with the new
     // surface's configure (D11, D9). An output that has not reported a size
     // yet keeps the geometry the panel already runs at.
-    let geometry = output_global
+    let resized = output_global
         .and_then(|global| routing.globals().output_size(global))
-        .map(|size| routing.geometry_against(size))
-        .or_else(|| routing.geometry());
-    let Some(geometry) = geometry else {
+        .map(|size| routing.geometry_against(size));
+    #[cfg(feature = "daemon")]
+    let Some(geometry) = resized.or_else(|| routing.geometry()) else {
         return;
     };
+    #[cfg(not(feature = "daemon"))]
+    let geometry = resized.unwrap_or_else(|| routing.geometry());
     let window = PanelWindow {
         surface,
         xdg_surface,
@@ -440,6 +447,7 @@ pub(super) fn follow_reserve(routing: &Rc<Routing>) {
 /// geometry the target output cannot hold is refused with `invalid_layout`
 /// and the panel stays where it is (spec "Panel commands"). A successful
 /// re-dock publishes the panel's geometry change (spec "Event stream").
+#[cfg(feature = "daemon")]
 pub(super) fn answer_set_output(
     routing: &Rc<Routing>,
     requested: &str,

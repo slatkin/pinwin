@@ -355,6 +355,7 @@ impl Globals {
 
     /// Each tracked output's global name and the compositor name it has
     /// announced, if any (D11): the input of the `set-output` decision.
+    #[cfg(feature = "daemon")]
     pub(super) fn tracked_output_names(&self) -> Vec<(u32, Option<String>)> {
         self.outputs
             .borrow()
@@ -405,6 +406,7 @@ impl Globals {
 
     /// The first known output size in global-name order, when one is known:
     /// the last resort for a first dock whose own output is still unknown.
+    #[cfg(feature = "daemon")]
     pub(super) fn first_known_output_size(&self) -> Option<OutputSize> {
         self.outputs
             .borrow()
@@ -562,6 +564,7 @@ impl WlRegistryHandler for ProxyRegistry {
         };
         // D9: a removal can leave a sole tracked output behind, which is the
         // size a waiting first dock was missing.
+        #[cfg(feature = "daemon")]
         super::routing::resume_pending(&self.routing);
         // The client destroys the object its bind created (the contract of
         // `wl_registry.global_remove`); `release` is `wl_output`'s

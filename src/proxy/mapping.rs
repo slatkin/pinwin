@@ -37,8 +37,11 @@ pub(super) const fn anchor_of(anchors: Anchors) -> ZwlrLayerSurfaceV1Anchor {
 /// The protocol layer of a panel's layer setting.
 pub(super) const fn layer_of(layer: Layer) -> ZwlrLayerShellV1Layer {
     match layer {
+        #[cfg(feature = "daemon")]
         Layer::Background => ZwlrLayerShellV1Layer::BACKGROUND,
+        #[cfg(feature = "daemon")]
         Layer::Bottom => ZwlrLayerShellV1Layer::BOTTOM,
+        #[cfg(feature = "daemon")]
         Layer::Top => ZwlrLayerShellV1Layer::TOP,
         Layer::Overlay => ZwlrLayerShellV1Layer::OVERLAY,
     }
@@ -47,8 +50,10 @@ pub(super) const fn layer_of(layer: Layer) -> ZwlrLayerShellV1Layer {
 /// The protocol keyboard mode of a panel's keyboard setting.
 pub(super) const fn keyboard_of(keyboard: Keyboard) -> ZwlrLayerSurfaceV1KeyboardInteractivity {
     match keyboard {
+        #[cfg(feature = "daemon")]
         Keyboard::None => ZwlrLayerSurfaceV1KeyboardInteractivity::NONE,
         Keyboard::OnDemand => ZwlrLayerSurfaceV1KeyboardInteractivity::ON_DEMAND,
+        #[cfg(feature = "daemon")]
         Keyboard::Exclusive => ZwlrLayerSurfaceV1KeyboardInteractivity::EXCLUSIVE,
     }
 }

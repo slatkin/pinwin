@@ -47,6 +47,11 @@ mod proxy;
 #[cfg(any(feature = "daemon", feature = "embed"))]
 mod settings;
 
+// The in-process embedding API (add-embed-library DE10): the host's panel,
+// its options and its errors. Public under `embed` only.
+#[cfg(feature = "embed")]
+pub mod embed;
+
 #[cfg(any(feature = "daemon", feature = "embed"))]
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
