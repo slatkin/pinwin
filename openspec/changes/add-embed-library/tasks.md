@@ -104,16 +104,16 @@ per-instance user approval.
   test (the `daemon/tests.rs` pattern), refusal mapping.
 - [x] 6.5 Rustdoc on the public API documenting DE1/DE2 (recreate-the-window
   contract) with examples as prose.
-- [ ] 6.6 Verify — full audit: `cargo build`, `cargo build --no-default-features
+- [x] 6.6 Verify — full audit: `cargo build`, `cargo build --no-default-features
   --features embed`, `cargo tree -e normal --no-default-features --features
   embed` shows no `ksni`/`toml`/`serde`/`serde_json`, clippy both feature
   sets, nextest, `cargo audit`, `make check-code-file-lines`.
 
 ## Unit 7 — Docs and live verification
 
-- [ ] 7.1 README embed section: the library use, the recreate-the-window
+- [x] 7.1 README embed section: the library use, the recreate-the-window
   contract, the feature flags, the GPL note for downstreams.
-- [ ] 7.2 Update `AGENTS.md` project structure for the lib/bin split and the
+- [x] 7.2 Update `AGENTS.md` project structure for the lib/bin split and the
   new modules.
 - [ ] 7.3 Live verification in a running niri session (user present): a small
   example or mbv-driven check that a host window pins/unpins through
@@ -121,11 +121,11 @@ per-instance user approval.
 
 ## Final — Release (separate, explicitly user-authorized)
 
-- [ ] F.1 USER AUTHORIZATION GATE: obtain the user's explicit go-ahead for the
+- [x] F.1 USER AUTHORIZATION GATE: obtain the user's explicit go-ahead for the
   version bump and tag before starting this unit.
-- [ ] F.2 Bump `version` to `0.5.0` in `Cargo.toml`; update README/changelog
+- [x] F.2 Bump `version` to `0.5.0` in `Cargo.toml`; update README/changelog
   notes as applicable.
-- [ ] F.3 Full gates: `cargo fmt --all -- --check`, `cargo clippy
+- [x] F.3 Full gates: `cargo fmt --all -- --check`, `cargo clippy
   --all-targets -- -D warnings` (both feature sets), `cargo nextest run`,
   `cargo audit`, `make check-code-file-lines`, plus the feature audit of 6.6.
 - [ ] F.4 Tag `v0.5.0` on main and push, only on the user's explicit
