@@ -435,8 +435,9 @@ panel host whose design decisions are
   its inputs come from (the app's own viewport values per surface, the
   window geometry, the compositor's preferred scale, what the proxy wrote
   last), the plan that adopts an app viewport on the panel surface, mirrors
-  one on any other surface and defers one created before the window's role
-  is known, and the fractional-scale watch a surface's one
+  one on any other surface (a surface whose toplevel was forwarded is
+  recorded, so a viewport made after the forward mirrors at once) and defers
+  one created before the window's role is known, and the fractional-scale watch a surface's one
   `wp_fractional_scale_v1` needs. It sends no commit of its own: the values
   ride the commit coordinator (D7).
 - `src/proxy/buffers.rs` — the panel surface's buffer sizes and ownership

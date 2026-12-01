@@ -28,7 +28,7 @@
 //! never creates one of its own.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
 use wl_proxy::fixed::Fixed;
@@ -207,11 +207,13 @@ enum Kept {
 
 /// The plan for a new app viewport (D8): the panel surface's own is adopted,
 /// a surface that cannot be the panel's is mirrored, and while the slot is
-/// still empty the decision waits.
+/// still empty the decision waits. A surface whose toplevel was forwarded
+/// cannot be the panel's either: toolkits make the toplevel before the
+/// viewport, so the forward settled nothing and the viewport must not wait.
 fn plan(routing: &Routing, surface_id: u64) -> Kept {
     if routing.is_panel_surface(surface_id) {
         Kept::Adopted
-    } else if routing.has_window() {
+    } else if routing.has_window() || routing.globals().viewport().is_forwarded(surface_id) {
         Kept::Mirrored
     } else {
         Kept::Deferred
@@ -234,6 +236,7 @@ struct AppEntry {
 /// wrote last.
 pub(super) struct ViewportState {
     app: RefCell<HashMap<u64, AppEntry>>,
+    forwarded: RefCell<HashSet<u64>>,
     preferred: RefCell<HashMap<u64, u32>>,
     window: Cell<Option<[i32; 4]>>,
     written: Cell<Option<(u64, StaticCrop)>>,
@@ -245,6 +248,7 @@ impl ViewportState {
     pub(super) fn new() -> Self {
         Self {
             app: RefCell::new(HashMap::new()),
+            forwarded: RefCell::new(HashSet::new()),
             preferred: RefCell::new(HashMap::new()),
             window: Cell::new(None),
             written: Cell::new(None),
@@ -285,6 +289,17 @@ impl ViewportState {
     /// How the proxy keeps the surface's app viewport (D8).
     fn kept(&self, surface_id: u64) -> Option<Kept> {
         self.app.borrow().get(&surface_id).map(|entry| entry.kept)
+    }
+
+    /// Records that the surface's toplevel was forwarded instead of docked, so
+    /// the surface can never be the panel's (D8).
+    fn note_forwarded(&self, surface_id: u64) {
+        self.forwarded.borrow_mut().insert(surface_id);
+    }
+
+    /// Whether the surface's toplevel was forwarded instead of docked (D8).
+    fn is_forwarded(&self, surface_id: u64) -> bool {
+        self.forwarded.borrow().contains(&surface_id)
     }
 
     /// Records a viewport the app just created (D8).
@@ -432,9 +447,12 @@ fn settle_app_viewports(routing: &Routing) {
 /// Settles the deferred app viewport of a surface that was forwarded instead
 /// of docked (D8): a passed-through window is not the panel's, so the
 /// viewport it created before the window mapping is mirrored now, rather
-/// than waiting for a slot the app may never take.
+/// than waiting for a slot the app may never take. The surface is also
+/// recorded as forwarded, so a viewport created after this call mirrors at
+/// once (see [`plan`]).
 pub(super) fn settle_forwarded(routing: &Routing, surface_id: u64) {
     let globals = routing.globals();
+    globals.viewport().note_forwarded(surface_id);
     let Some(viewporter) = globals.viewporter() else {
         return;
     };
@@ -724,72 +742,4 @@ fn unset_source(viewport: &WpViewport) {
 // [`super::compose`] and bounded by [`super::buffers`].
 
 #[cfg(test)]
-mod tests {
-    use std::rc::Rc;
-
-    use wl_proxy::baseline::Baseline;
-    use wl_proxy::object::ObjectCoreApi;
-    use wl_proxy::protocols::viewporter::wp_viewport::WpViewport;
-    use wl_proxy::protocols::viewporter::wp_viewporter::{WpViewporter, WpViewporterHandler};
-    use wl_proxy::protocols::wayland::wl_surface::WlSurface;
-    use wl_proxy::state::State;
-
-    use super::{AppViewport, ClientWpViewporter, Kept, mirror_deferred};
-    use crate::proxy::routing::Routing;
-    use crate::settings::PanelSettings;
-
-    /// A display-free state: the test mints proxy objects without a
-    /// compositor (`port-to-rust` D10).
-    fn state() -> Rc<State> {
-        State::builder(Baseline::V6)
-            .without_server()
-            .build()
-            .expect("a client-side state needs no compositor")
-    }
-
-    /// A viewport the app created before its window was mapped is settled
-    /// when the surface passes through instead of docking (D8): it would
-    /// otherwise wait for a panel slot the window can never take, and a
-    /// fractional-scale app would draw at the wrong size.
-    #[test]
-    fn a_forwarded_surfaces_waiting_viewport_is_mirrored() {
-        let state = state();
-        let routing = Routing::new(PanelSettings::built_in());
-        let viewporter = state.create_object::<WpViewporter>(1);
-        let viewport = state.create_object::<WpViewport>(1);
-        let surface = state.create_object::<WlSurface>(6);
-        let surface_id = surface.unique_id();
-
-        let mut app_viewporter = ClientWpViewporter::new(&viewporter, &routing);
-        WpViewporterHandler::handle_get_viewport(
-            &mut app_viewporter,
-            &viewporter,
-            &viewport,
-            &surface,
-        );
-        assert_eq!(
-            routing.globals().viewport().kept(surface_id),
-            Some(Kept::Deferred),
-            "a viewport made before the window mapping waits"
-        );
-
-        let globals = routing.globals();
-        mirror_deferred(
-            &globals,
-            &viewporter,
-            surface_id,
-            &viewport,
-            &surface,
-            AppViewport::none(),
-        );
-        assert_eq!(
-            routing.globals().viewport().kept(surface_id),
-            Some(Kept::Mirrored),
-            "a forwarded surface's viewport is no longer the panel's"
-        );
-        assert!(
-            routing.globals().has_app_viewport(surface_id),
-            "the proxy's own viewport keeps off that surface (D8)"
-        );
-    }
-}
+mod tests;
