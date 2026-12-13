@@ -406,31 +406,53 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    #[cfg(feature = "daemon")]
     use wl_proxy::baseline::Baseline;
+    #[cfg(feature = "daemon")]
     use wl_proxy::fixed::Fixed;
+    #[cfg(feature = "daemon")]
     use wl_proxy::object::ObjectUtils;
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::viewporter::wp_viewport::{WpViewport, WpViewportHandler};
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::viewporter::wp_viewporter::{WpViewporter, WpViewporterHandler};
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::wayland::wl_buffer::{WlBuffer, WlBufferHandler};
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::wayland::wl_callback::WlCallback;
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::wayland::wl_output::WlOutputTransform;
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::wayland::wl_region::WlRegion;
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::wayland::wl_surface::{WlSurface, WlSurfaceHandler};
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::wlr_layer_shell_unstable_v1::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::xdg_shell::xdg_surface::XdgSurface;
+    #[cfg(feature = "daemon")]
     use wl_proxy::protocols::xdg_shell::xdg_toplevel::XdgToplevel;
+    #[cfg(feature = "daemon")]
     use wl_proxy::state::State;
 
-    use super::{Change, CommitCoordinator, PanelSurfaceCommits};
+    #[cfg(feature = "daemon")]
+    use super::PanelSurfaceCommits;
+    use super::{Change, CommitCoordinator};
+    #[cfg(feature = "daemon")]
     use crate::proxy::hide::BufferRelease;
+    #[cfg(feature = "daemon")]
     use crate::proxy::routing::Routing;
+    #[cfg(feature = "daemon")]
     use crate::proxy::viewport::{ClientWpViewport, ClientWpViewporter};
+    #[cfg(feature = "daemon")]
     use crate::settings::PanelSettings;
 
     /// The `wl_surface` version a test mints its object with.
+    #[cfg(feature = "daemon")]
     const SURFACE_VERSION: u32 = 6;
 
     /// The `wl_buffer` version a test mints its object with.
+    #[cfg(feature = "daemon")]
     const BUFFER_VERSION: u32 = 1;
 
     /// The order in which changes and commits happen (D7).
@@ -454,7 +476,9 @@ mod tests {
     /// The commits handler on a minted `wl_surface` and that surface, from a
     /// state the test can mint more objects in: the state has no server, so
     /// nothing is sent anywhere and no compositor is needed
-    /// (`port-to-rust` D10).
+    /// (`port-to-rust` D10). Its routing takes the built-in settings, which
+    /// only `daemon` compiles.
+    #[cfg(feature = "daemon")]
     fn commits() -> (Rc<State>, Rc<WlSurface>, PanelSurfaceCommits) {
         let state = State::builder(Baseline::V6)
             .without_server()
@@ -524,6 +548,7 @@ mod tests {
     /// state leaves it dirty until the app's commit (D7): the double-buffered
     /// state, the pending damage, the offset, and the region and transform
     /// setters.
+    #[cfg(feature = "daemon")]
     #[test]
     fn every_app_request_marks_the_surface_dirty() {
         type Request = fn(&mut PanelSurfaceCommits, &Rc<State>, &Rc<WlSurface>);
@@ -569,6 +594,7 @@ mod tests {
     /// surface dirty (D7): the compositor fires the callback on repaint even
     /// when the app never commits, and an app stopped after a frame request
     /// would otherwise hold every queued proxy change forever.
+    #[cfg(feature = "daemon")]
     #[test]
     fn an_app_frame_request_leaves_the_surface_clean() {
         let (state, surface, mut handler) = commits();
@@ -582,6 +608,7 @@ mod tests {
 
     /// The app's commit is the only thing that clears the surface's dirty flag
     /// (D7): every other request keeps the proxy waiting for it.
+    #[cfg(feature = "daemon")]
     #[test]
     fn the_app_commit_clears_the_surface_dirty_flag() {
         let (_state, surface, mut handler) = commits();
@@ -600,6 +627,7 @@ mod tests {
     /// The app's own `wp_viewport` source and destination on the panel surface
     /// are double-buffered surface state (D7): either leaves it dirty until the
     /// app commits, so a proxy commit cannot drag the values out early.
+    #[cfg(feature = "daemon")]
     #[test]
     fn an_app_viewport_request_on_the_panel_marks_the_surface_dirty() {
         type Request = fn(&mut ClientWpViewport, &Rc<WpViewport>);
@@ -657,6 +685,7 @@ mod tests {
     /// and scale on its next commit, and the recompose after the destroy
     /// writes the proxy's own crop (D7, D8). A proxy commit sent before that
     /// would draw the whole buffer for a frame.
+    #[cfg(feature = "daemon")]
     #[test]
     fn an_app_viewport_destroy_on_the_panel_marks_the_surface_dirty() {
         let (state, surface, handler) = commits();
@@ -694,6 +723,7 @@ mod tests {
     /// the app destroys it (D8, D6 amendment 3): the attach swaps in the
     /// release handler, and a handler that dropped the destroy bookkeeping
     /// would keep an entry for every buffer the app ever drew into the panel.
+    #[cfg(feature = "daemon")]
     #[test]
     fn a_panel_buffer_leaves_the_size_map_when_it_is_destroyed() {
         let (state, surface, mut handler) = commits();
@@ -721,6 +751,7 @@ mod tests {
     /// one the app attached and the proxy dropped (D6, D8): the compositor
     /// never received that attach, and a source past the buffer it holds is
     /// the fatal `out_of_buffer`.
+    #[cfg(feature = "daemon")]
     #[test]
     fn a_hidden_commit_bounds_the_crop_by_the_kept_buffer() {
         let (state, surface, mut handler) = commits();

@@ -308,7 +308,9 @@ impl AsRawFd for EventFd {
     }
 }
 
-#[cfg(test)]
+// The test drives `AppId::on_change` and `AppId::get`, which the daemon's
+// tray reads, so it needs the `daemon` API.
+#[cfg(all(test, feature = "daemon"))]
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};

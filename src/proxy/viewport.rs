@@ -755,5 +755,7 @@ fn unset_source(viewport: &WpViewport) {
 // [`super::routing::Routing`]; the values it carries are composed in
 // [`super::compose`] and bounded by [`super::buffers`].
 
-#[cfg(test)]
+// The tests build their settings with `PanelSettings::built_in`, so they need
+// the `daemon` API.
+#[cfg(all(test, feature = "daemon"))]
 mod tests;

@@ -140,6 +140,7 @@ impl std::error::Error for InvalidDefaultName {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "daemon")]
     use std::os::unix::ffi::OsStrExt;
 
     /// The name rules hold: the whole allowed set, the 64-character
@@ -171,6 +172,7 @@ mod tests {
 
     /// Without `--name` the name is the file name of the command, with the
     /// directories stripped (spec "Default name").
+    #[cfg(feature = "daemon")]
     #[test]
     fn the_default_name_is_the_command_file_name() {
         for (command, expected) in [
@@ -188,6 +190,7 @@ mod tests {
     /// A default name that breaks the rules is the typed error, and its
     /// message names `--name`, so the user knows what to do instead (spec
     /// "Invalid default name").
+    #[cfg(feature = "daemon")]
     #[test]
     fn an_invalid_default_name_names_the_name_option() {
         let error = PanelName::from_command(OsStr::new("my.app")).expect_err("a dot");

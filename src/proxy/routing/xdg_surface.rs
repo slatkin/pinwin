@@ -564,5 +564,7 @@ impl XdgSurfaceHandler for ClientXdgSurface {
     }
 }
 
-#[cfg(test)]
+// The tests wait out a first dock and read its pending popups, so they need
+// the `daemon` API of the held-back handler.
+#[cfg(all(test, feature = "daemon"))]
 mod tests;

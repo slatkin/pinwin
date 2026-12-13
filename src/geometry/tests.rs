@@ -357,6 +357,7 @@ fn a_none_geometry_releases_the_held_strip() {
     );
 }
 
+#[cfg(feature = "daemon")]
 #[test]
 fn percent_of_the_output() {
     let screen = output(2560, 1080);
@@ -383,6 +384,7 @@ fn percent_of_the_output() {
     assert_eq!(third.resolve(Edge::Left, output(101, 100)), 33);
 }
 
+#[cfg(feature = "daemon")]
 #[test]
 fn percent_follows_the_output() {
     let quarter = Size::percent(25).expect("25 percent is a valid size");
@@ -392,6 +394,7 @@ fn percent_follows_the_output() {
     assert_eq!(quarter.resolve(Edge::Left, output(1920, 1080)), 480);
 }
 
+#[cfg(feature = "daemon")]
 #[test]
 fn invalid_size() {
     // A size is whole pixels or 1 to 100 percent (spec "Size values");

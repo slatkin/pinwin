@@ -270,7 +270,7 @@ impl Globals {
     /// Seeds one tracked output with a known size, for the display-free tests
     /// of the code that resolves against it (`port-to-rust` D10). The object
     /// is minted in a client-side state and never sent anywhere.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "daemon"))]
     pub(super) fn install_test_output(&self, global: u32, size: OutputSize) {
         let state = wl_proxy::state::State::builder(wl_proxy::baseline::Baseline::V6)
             .without_server()

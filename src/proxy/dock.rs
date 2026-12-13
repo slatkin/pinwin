@@ -600,8 +600,11 @@ fn toplevel_states(toplevel: &XdgToplevel) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SetOutputDecision, set_output_decision, supports_set_layer};
+    use super::supports_set_layer;
+    #[cfg(feature = "daemon")]
+    use super::{SetOutputDecision, set_output_decision};
 
+    #[cfg(feature = "daemon")]
     fn tracked() -> Vec<(u32, Option<String>)> {
         vec![
             (10, Some("DP-1".to_owned())),
@@ -613,6 +616,7 @@ mod tests {
     /// A name one tracked output carries pins the panel to that output's
     /// global (D11, spec "Opens on the chosen output"): the right output is
     /// picked among several, whatever the announcement order was.
+    #[cfg(feature = "daemon")]
     #[test]
     fn a_known_name_pins_its_output() {
         let tracked = tracked();
@@ -639,6 +643,7 @@ mod tests {
     /// A name no tracked output carries is refused and the panel does not
     /// move (spec "Unknown output"): an unknown name, a nameless output and
     /// an empty output list all refuse.
+    #[cfg(feature = "daemon")]
     #[test]
     fn an_unknown_name_is_refused() {
         assert_eq!(

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use super::{Globals, OUTPUT_VERSION, OutputTracker, effective_output_size, logical_from_mode};
 use crate::geometry::OutputSize;
+#[cfg(feature = "daemon")]
 use crate::proxy::dock::{SetOutputDecision, set_output_decision};
 use wl_proxy::baseline::Baseline;
 use wl_proxy::protocols::wayland::wl_output::WlOutput;
@@ -90,6 +91,7 @@ fn object_state() -> Rc<State> {
 /// A sole tracked output supplies the size a percent panel's first dock
 /// needs (D9): with one output the compositor can only choose that one, so
 /// no output `enter` is required before the first map.
+#[cfg(feature = "daemon")]
 #[test]
 fn a_sole_output_supplies_the_first_dock_size() {
     let state = object_state();
@@ -109,6 +111,7 @@ fn a_sole_output_supplies_the_first_dock_size() {
 /// A second tracked output leaves the choice open until the panel enters
 /// one: the first dock must not assume the compositor picked either, while
 /// the first known size stays available as the wait's last resort.
+#[cfg(feature = "daemon")]
 #[test]
 fn a_second_output_leaves_the_choice_open() {
     let state = object_state();
@@ -139,6 +142,7 @@ fn a_second_output_leaves_the_choice_open() {
 /// output"): once the `global_remove` has dropped its tracker, its name
 /// answers neither a `set-output`'s decision nor a new panel's pin
 /// (D11), while the still-tracked outputs answer as before.
+#[cfg(feature = "daemon")]
 #[test]
 fn a_removed_output_is_refused_like_an_unknown_one() {
     let state = object_state();

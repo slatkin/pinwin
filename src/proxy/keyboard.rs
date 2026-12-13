@@ -158,7 +158,9 @@ fn focus(routing: &Rc<Routing>, panel: &PanelName, bus: &Bus) -> PanelReply {
     PanelReply::Done
 }
 
-#[cfg(test)]
+// The tests need the `exclusive` and `none` modes, the `set-keyboard` and
+// `focus` answers and the built-in settings, which only `daemon` compiles.
+#[cfg(all(test, feature = "daemon"))]
 mod tests {
     use std::sync::Arc;
     use std::time::Duration;

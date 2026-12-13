@@ -2,7 +2,9 @@
 //! without a compositor (`port-to-rust` D10).
 
 use std::rc::Rc;
+#[cfg(feature = "daemon")]
 use std::sync::Arc;
+#[cfg(feature = "daemon")]
 use std::time::Duration;
 
 use wl_proxy::baseline::Baseline;
@@ -12,12 +14,18 @@ use wl_proxy::protocols::wayland::wl_buffer::WlBuffer;
 use wl_proxy::state::State;
 
 use super::{Attach, Hidden};
+#[cfg(feature = "daemon")]
 use crate::bus::{Bus, Event};
+#[cfg(feature = "daemon")]
 use crate::control::Command;
+#[cfg(feature = "daemon")]
 use crate::name::PanelName;
+#[cfg(feature = "daemon")]
 use crate::panel::PanelReply;
 use crate::proxy::buffers::{PanelBuffers, Release};
+#[cfg(feature = "daemon")]
 use crate::proxy::routing::Routing;
+#[cfg(feature = "daemon")]
 use crate::settings::PanelSettings;
 
 /// A display-free state: the test mints proxy objects without a
@@ -40,6 +48,7 @@ fn timeline(state: &Rc<State>) -> Rc<WpLinuxDrmSyncobjTimelineV1> {
 }
 
 /// The panel's routing with the built-in settings.
+#[cfg(feature = "daemon")]
 fn routing() -> Rc<Routing> {
     Routing::new(PanelSettings::built_in())
 }
@@ -55,12 +64,14 @@ fn hidden(shown: bool) -> Hidden {
 }
 
 /// A panel name the events name.
+#[cfg(feature = "daemon")]
 fn notes() -> PanelName {
     PanelName::parse("notes").expect("a panel name")
 }
 
 /// A toggle hides a shown panel and shows a hidden one, each real change
 /// publishing one event (spec "Hide", "Show a hidden panel").
+#[cfg(feature = "daemon")]
 #[test]
 fn a_toggle_hides_then_shows_with_one_event_each() {
     let bus = Bus::new();
@@ -97,6 +108,7 @@ fn a_toggle_hides_then_shows_with_one_event_each() {
 
 /// Showing a shown panel and hiding a hidden one change nothing and
 /// publish nothing (spec "Show a shown panel").
+#[cfg(feature = "daemon")]
 #[test]
 fn showing_a_shown_panel_and_hiding_a_hidden_one_are_no_ops() {
     let bus = Bus::new();

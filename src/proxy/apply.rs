@@ -468,5 +468,7 @@ fn publish_gap(routing: &Routing, geometry: &Geometry) {
     routing.set_held_gap(gap);
 }
 
-#[cfg(test)]
+// The tests build their settings with `PanelSettings::built_in` and drive the
+// `resize` and `set-layer` commands, so they need the `daemon` API.
+#[cfg(all(test, feature = "daemon"))]
 mod tests;

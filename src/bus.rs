@@ -211,5 +211,7 @@ impl Drop for Subscription {
     }
 }
 
-#[cfg(test)]
+// The tests drive the daemon's connection threads and the subscribers'
+// queues, so they need the `daemon` API the bus publishes for them.
+#[cfg(all(test, feature = "daemon"))]
 mod tests;

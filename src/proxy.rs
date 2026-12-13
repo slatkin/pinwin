@@ -197,7 +197,9 @@ mod upstream;
 #[cfg(feature = "embed")]
 pub(crate) mod embed;
 
-#[cfg(test)]
+// The test drives `start::guarded` over a daemon lifetime, so it needs the
+// `daemon` API behind it.
+#[cfg(all(test, feature = "daemon"))]
 mod tests;
 
 /// How many `wayland-N` names the acceptor tries before it gives up: the

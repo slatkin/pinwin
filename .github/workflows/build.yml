@@ -121,6 +121,12 @@ jobs:
       - name: Lint
         run: cargo clippy --all-targets -- -D warnings
 
+      # The library compiles without the daemon cluster (add-embed-library
+      # DE5), so its tests must build and lint that way too: `embed` alone is
+      # the feature set an embedding host links against.
+      - name: Lint the embed-only build
+        run: cargo clippy --no-default-features --features embed --all-targets -- -D warnings
+
       - name: Audit dependencies
         run: cargo audit
 
@@ -132,6 +138,11 @@ jobs:
         env:
           XDG_RUNTIME_DIR: /tmp
         run: cargo nextest run && cargo build
+
+      # The same tests under `embed` alone: the display-free ones skip the
+      # daemon-only API they cannot reach, and the rest still run.
+      - name: Test the embed-only build
+        run: cargo nextest run --no-default-features --features embed
 
       # "No toolkit libraries" (replace-gtk-with-wayland): the built pinwin
       # binary must not link GTK, GDK, GLib, GObject, GIO, Pango, Cairo,

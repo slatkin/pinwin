@@ -50,7 +50,9 @@ pub(in crate::proxy) fn decide(
     }
 }
 
-#[cfg(test)]
+// The tests need the built-in settings and the `Wait` decision, which only
+// `daemon` compiles.
+#[cfg(all(test, feature = "daemon"))]
 mod tests {
     use super::{DockDecision, decide};
     use crate::geometry::{Edge, Geometry, OutputSize, Size};
