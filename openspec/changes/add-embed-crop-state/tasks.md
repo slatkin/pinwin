@@ -23,5 +23,5 @@ suppression without per-instance user approval.
 ## 3. Docs and release
 
 - [x] 3.1 Update `README.md` and `AGENTS.md` for the new API.
-- [ ] 3.2 Release the next patch version (0.5.3): version bump, tag, and the
+- [x] 3.2 Release the next patch version (0.5.3): version bump, tag, and the
   AUR package checksum, as earlier releases were made.
