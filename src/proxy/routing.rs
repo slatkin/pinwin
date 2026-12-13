@@ -38,6 +38,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 #[cfg(feature = "daemon")]
 use std::time::Duration;
 #[cfg(feature = "daemon")]
@@ -57,6 +58,8 @@ use wl_proxy::protocols::xdg_shell::xdg_surface::XdgSurface;
 use wl_proxy::protocols::xdg_shell::xdg_toplevel::XdgToplevel;
 
 use super::apply;
+use super::compose::Fraction;
+use super::crop_cell::{self, Crop};
 use super::dock;
 use super::dock::size::DockDecision;
 use super::output::Globals;
@@ -124,6 +127,10 @@ pub(super) struct Routing {
     /// `wl_shm` and `wp_viewporter` the reserve and crop are built from, and
     /// the output size a percent size resolves against.
     globals: Rc<Globals>,
+    /// The crop state the composition publishes (add-embed-crop-state DC1,
+    /// DC2): whether the values the proxy's viewport carries crop the panel
+    /// surface. An embedder reads it through the host.
+    crop: Arc<Crop>,
     /// The panel window's surface id, which routes viewports and the output
     /// watch (D4, D9).
     panel_surface_id: Cell<Option<u64>>,
@@ -187,6 +194,7 @@ impl Routing {
         let hidden = settings.hidden();
         let globals = Rc::new(Globals::new());
         let buffers = globals.viewport().buffers();
+        let crop = crop_cell::uncropped();
         Rc::new_cyclic(|self_ref| Self {
             self_weak: Weak::clone(self_ref),
             settings: RefCell::new(settings),
@@ -197,6 +205,7 @@ impl Routing {
             layer_shell: RefCell::new(None),
             decoration_manager: RefCell::new(None),
             globals,
+            crop,
             panel_surface_id: Cell::new(None),
             panel_surface: RefCell::new(None),
             panel_xdg_surface: RefCell::new(None),
@@ -221,6 +230,21 @@ impl Routing {
     /// The proxy-side globals, for the handlers that fill them (D9).
     pub(super) fn globals(&self) -> Rc<Globals> {
         Rc::clone(&self.globals)
+    }
+
+    /// The panel's crop state (add-embed-crop-state DC2, DC3): the embed host
+    /// reads the value the composition publishes and sets the listener a
+    /// change calls.
+    #[cfg(feature = "embed")]
+    pub(super) fn crop(&self) -> Arc<Crop> {
+        Arc::clone(&self.crop)
+    }
+
+    /// Publishes the crop of the composition the proxy applies at `fraction`
+    /// (add-embed-crop-state DC1, DC2): the panel surface is cropped unless
+    /// the visible fraction is the whole surface.
+    pub(super) fn publish_crop(&self, fraction: Fraction) {
+        crop_cell::publish(&self.crop, fraction);
     }
 
     /// Whether the panel holds a window now: the status reply's `has_window`

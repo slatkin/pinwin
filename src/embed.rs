@@ -31,6 +31,12 @@
 //! command to the panel thread and waits a bounded time for the answer. No
 //! call exits the process, and no panic crosses the API: each method runs
 //! under the crate's panic guard and reports a panic as [`PanelError::Internal`].
+//!
+//! [`Host::output_size`], [`Host::cropped`] and [`Host::on_crop_change`] read
+//! shared state the panel thread publishes instead: the output size, and
+//! whether a size change's tween crops the panel surface now
+//! (add-embed-crop-state DC1, DC2, DC3). They block on nothing and send
+//! nothing to the panel.
 
 use std::fmt;
 use std::io;
@@ -318,6 +324,48 @@ impl Host {
         guard(&self.poisoned, || self.panel.output_size())
             .ok()
             .flatten()
+    }
+
+    /// Whether the panel surface is cropped now (add-embed-crop-state DC1):
+    /// `true` while the composition the proxy applies to it covers less than
+    /// the whole of the app's surface, `false` otherwise.
+    ///
+    /// A size change's tween crops the panel for as long as it runs, and a
+    /// child surface of the app's window — a video on a subsurface of its own,
+    /// say — can show outside the panel's visible part while it does. A grow
+    /// that still waits for the app's commit is not cropped yet.
+    ///
+    /// The value is shared state that the panel thread publishes when the
+    /// composition changes between cropped and not cropped, so a read can lag
+    /// a frame by one pass. It never blocks and sends nothing to the panel.
+    #[must_use]
+    pub fn cropped(&self) -> bool {
+        guard(&self.poisoned, || self.panel.cropped()).unwrap_or(false)
+    }
+
+    /// Set the listener called each time [`Host::cropped`] changes
+    /// (add-embed-crop-state DC3): once with `true` when the panel starts to
+    /// be cropped, once with `false` when it stops, in order and only when the
+    /// value changes. A later call replaces the listener.
+    ///
+    /// The listener runs on the panel thread, so it must return quickly and
+    /// must not call back into the [`Host`]: a `Host` call would wait for the
+    /// thread that is running the listener. Send your own loop a wake and
+    /// return:
+    ///
+    /// ```text
+    /// host.on_crop_change(move |cropped| wake.send(cropped));
+    /// ```
+    ///
+    /// The crop ends at the proxy's own commit, and nothing else redraws an
+    /// embedder while pinwin crops the panel, so this listener is the only
+    /// signal that the crop is over.
+    pub fn on_crop_change(&self, listener: impl Fn(bool) + Send + 'static) {
+        // A latched guard means the host's glue is gone: no panel thread is
+        // left to call the listener, so the result is not read.
+        let _stored = guard(&self.poisoned, || {
+            self.panel.on_crop_change(Box::new(listener));
+        });
     }
 
     /// Run `body` under the panic guard. A latched guard, or a panic in the

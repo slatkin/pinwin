@@ -99,72 +99,86 @@ pub(super) fn apply_steady_crop(routing: &Routing, geometry: Option<[i32; 4]>) {
     recompose(routing);
 }
 
-/// Writes the values the panel's inputs decide now into the proxy's viewport
-/// (D8): the source and destination of the composed crop. A change is only
-/// sent when it differs from what the proxy wrote last, and nothing is
-/// created while the buffer size is unknown, because a source the proxy
-/// cannot bound is the fatal `out_of_buffer`.
+/// Brings the proxy's viewport up to date (D8) and publishes the crop of the
+/// composition it applies (add-embed-crop-state DC1, DC2).
 pub(super) fn recompose(routing: &Routing) {
+    let fraction = write_composition(routing);
+    routing.publish_crop(fraction);
+}
+
+/// Writes the values the panel's inputs decide now into the proxy's viewport
+/// (D8): the source and destination of the composed crop, and the visible
+/// fraction the crop is composed at. A change is only sent when it differs
+/// from what the proxy wrote last, and nothing is created while the buffer
+/// size is unknown, because a source the proxy cannot bound is the fatal
+/// `out_of_buffer`.
+///
+/// The fraction is [`Fraction::whole`] whenever no composition reached the
+/// viewport, so a surface the proxy does not crop is published as uncropped
+/// (DC1).
+fn write_composition(routing: &Routing) -> Fraction {
     let Some((surface, _, _)) = routing.panel_window() else {
-        return;
+        return Fraction::whole();
     };
     let surface_id = surface.unique_id();
     let globals = routing.globals();
     let state = globals.viewport();
     #[cfg(feature = "daemon")]
     let Some(geometry) = routing.geometry() else {
-        return;
+        return Fraction::whole();
     };
     #[cfg(not(feature = "daemon"))]
     let geometry = routing.geometry();
     let window = state.window();
     let has_app_viewport = routing.panel_has_app_viewport();
-    let crop = if window.is_some() || has_app_viewport || routing.tween_surface().is_some() {
-        let surface = surface_extent(
-            window,
-            routing.tween_surface().unwrap_or_else(|| geometry.size()),
-        );
-        let fraction = routing
-            .tween_fraction()
-            .unwrap_or_else(|| steady_fraction(geometry, surface));
-        let Some(composition) = compose(&Compose {
-            edge: geometry.edge(),
-            // D8: the running tween's visible fraction; a change that is not
-            // animated shows the panel's part of the surface.
-            fraction,
-            surface,
-            origin: window.map_or((0, 0), |[x, y, _, _]| (x, y)),
-            app: state.app(surface_id),
-            preferred_scale: state.preferred_scale(surface_id),
-            buffer: state.buffers().panel_size(),
-            buffer_scale: state.buffers().panel_scale(),
-        }) else {
-            return;
+    let (crop, fraction) =
+        if window.is_some() || has_app_viewport || routing.tween_surface().is_some() {
+            let surface = surface_extent(
+                window,
+                routing.tween_surface().unwrap_or_else(|| geometry.size()),
+            );
+            let fraction = routing
+                .tween_fraction()
+                .unwrap_or_else(|| steady_fraction(geometry, surface));
+            let Some(composition) = compose(&Compose {
+                edge: geometry.edge(),
+                // D8: the running tween's visible fraction; a change that is not
+                // animated shows the panel's part of the surface.
+                fraction,
+                surface,
+                origin: window.map_or((0, 0), |[x, y, _, _]| (x, y)),
+                app: state.app(surface_id),
+                preferred_scale: state.preferred_scale(surface_id),
+                buffer: state.buffers().panel_size(),
+                buffer_scale: state.buffers().panel_scale(),
+            }) else {
+                return Fraction::whole();
+            };
+            (StaticCrop::composed(composition), fraction)
+        } else if routing.has_proxy_viewport() {
+            // Nothing is left to compose: the app destroyed its own viewport and
+            // reported no window geometry, so the proxy removes its crop (D8).
+            (StaticCrop::cleared(), Fraction::whole())
+        } else {
+            return Fraction::whole();
         };
-        StaticCrop::composed(composition)
-    } else if routing.has_proxy_viewport() {
-        // Nothing is left to compose: the app destroyed its own viewport and
-        // reported no window geometry, so the proxy removes its crop (D8).
-        StaticCrop::cleared()
-    } else {
-        return;
-    };
     if state.written(surface_id) == Some(crop) {
-        return;
+        return fraction;
     }
     if crop.source().is_none() && !routing.has_proxy_viewport() {
         // Nothing to write yet: the buffer size is unknown, and a viewport
         // created for it would only draw the whole buffer.
-        return;
+        return Fraction::whole();
     }
     if globals.viewporter().is_none() || globals.has_app_viewport(surface_id) {
         // There is no viewport to write, or the app's own already maps this
         // surface (D8). Nothing is recorded as written, so a later pass can
         // try again.
-        return;
+        return Fraction::whole();
     }
     state.set_written(surface_id, crop);
     routing.send_viewport_crop(&crop);
+    fraction
 }
 
 /// The app surface's extent in surface-local pixels (D8): its window

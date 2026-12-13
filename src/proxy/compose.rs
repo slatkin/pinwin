@@ -67,6 +67,15 @@ impl Fraction {
         }
     }
 
+    /// Whether this fraction covers the whole surface, whatever it was
+    /// measured in (add-embed-crop-state DC1): the `640 / 640` a steady state
+    /// reports is as whole as [`Fraction::whole`] is, so only a fraction short
+    /// of it crops the surface.
+    #[must_use]
+    pub const fn is_whole(self) -> bool {
+        self.numerator == self.denominator
+    }
+
     /// `visible` of `whole` surface pixels, clamped to the whole — a frame
     /// never shows more than the surface it crops. `None` when `whole` is
     /// zero, which is no fraction of anything.

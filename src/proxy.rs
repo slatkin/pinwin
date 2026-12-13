@@ -182,6 +182,11 @@ pub use start::{StartError, spawn};
 // size it resolves against, and an embedder reads it.
 mod size_cell;
 
+// The shared crop-state cell (add-embed-crop-state DC1–DC4): the panel thread
+// publishes whether the composition it applies crops the panel surface, and
+// an embed build reads it and sets the listener each change calls.
+mod crop_cell;
+
 // The explicit upstream connect (DE6, row 4.4): the embed host opens the
 // display's socket itself and hands its fd to the state.
 #[cfg(feature = "embed")]
@@ -408,6 +413,13 @@ impl Panel {
             &client_app_id,
         );
         Ok((base, client_fd))
+    }
+
+    /// The panel's crop cell (add-embed-crop-state DC2, DC3): the embed host
+    /// reads the value it publishes and sets the listener a change calls.
+    #[cfg(feature = "embed")]
+    fn crop(&self) -> Arc<crop_cell::Crop> {
+        self.routing.crop()
     }
 
     /// Serve the panel until it ends (D3, D5, D12). The app's name is the

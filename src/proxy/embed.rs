@@ -15,6 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::Panel;
+use super::crop_cell::{self, Crop, Listener};
 use super::size_cell::{self, SharedOutputSize};
 use super::upstream;
 use crate::bus::Bus;
@@ -25,11 +26,13 @@ use crate::panel::{AppId, CommandError, EventFd, PanelHandle, PanelReply, Queued
 use crate::settings::PanelSettings;
 
 /// The host's end of one embedded panel: the channel and eventfd the panel
-/// thread serves, and the output-size cell it publishes (DE9).
+/// thread serves, and the output-size and crop cells it publishes (DE9,
+/// add-embed-crop-state DC2).
 #[derive(Debug)]
 pub(crate) struct Handle {
     panel: PanelHandle,
     output_size: SharedOutputSize,
+    crop: Arc<Crop>,
 }
 
 impl Handle {
@@ -45,6 +48,18 @@ impl Handle {
     /// The output size the panel resolves against, or `None` while unknown.
     pub(crate) fn output_size(&self) -> Option<(u32, u32)> {
         size_cell::read(&self.output_size)
+    }
+
+    /// Whether the composition the panel applies crops its surface now
+    /// (add-embed-crop-state DC1, DC2).
+    pub(crate) fn cropped(&self) -> bool {
+        crop_cell::cropped(&self.crop)
+    }
+
+    /// Stores the one listener the panel thread calls on each crop change
+    /// (DC3): a later call replaces it.
+    pub(crate) fn on_crop_change(&self, listener: Listener) {
+        crop_cell::set_listener(&self.crop, listener);
     }
 }
 
@@ -66,7 +81,7 @@ struct Thread {
     wake: Arc<EventFd>,
     app_id: AppId,
     output_size: SharedOutputSize,
-    ready: SyncSender<io::Result<OwnedFd>>,
+    ready: SyncSender<io::Result<(OwnedFd, Arc<Crop>)>>,
 }
 
 /// Start the embedded panel on its own thread (DE8): the panel is built on
@@ -95,9 +110,16 @@ pub(crate) fn spawn(
     thread::Builder::new()
         .name("pinwin embed panel".to_owned())
         .spawn(move || run_thread(thread))?;
-    let client = waited.recv().map_err(io::Error::other)??;
+    let (client, crop) = waited.recv().map_err(io::Error::other)??;
     let panel = PanelHandle::without_process(commands, wake);
-    Ok((Handle { panel, output_size }, client))
+    Ok((
+        Handle {
+            panel,
+            output_size,
+            crop,
+        },
+        client,
+    ))
 }
 
 /// The embedded panel's thread (D5, D12): build the panel on the socketpair,
@@ -133,7 +155,10 @@ fn run_thread(thread: Thread) {
     });
     match opened {
         Ok(Ok((panel, client))) => {
-            if ready.send(Ok(client)).is_ok() {
+            // The crop cell travels back with the client end: the host reads
+            // it and sets the listener a change calls (add-embed-crop-state
+            // DC2, DC3).
+            if ready.send(Ok((client, panel.crop()))).is_ok() {
                 // The loop returns when the host drops its handle or the
                 // upstream dies. Its report has no meaning without a process,
                 // so the result is not read.

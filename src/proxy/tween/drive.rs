@@ -433,6 +433,9 @@ pub(in crate::proxy) fn stop(routing: &Routing) {
     // still queued for the tween the stop abandons must not re-send the layer
     // state it captured.
     slot.clear();
+    // add-embed-crop-state DC1: the change the stop abandons was the crop, and
+    // a hidden panel commits no buffer that would recompose one.
+    routing.publish_crop(Fraction::whole());
     routing.set_held_gap(gap);
     if let Some(reserve) = routing.reserve() {
         if routing.hidden.is_hidden() {
