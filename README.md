@@ -349,7 +349,17 @@ in pixels, the reserve mode, the focus ring, all four gutters and an
 optional tween duration — and docks the host's next new window;
 `set_size`, `set_edge`, `set_gutters` and `set_reserve` change a docked
 panel live, as the daemon's commands do; `output_size` reports the panel's
-output without a round trip to the panel. `hide`, `show` and `toggle` hide
+output without a round trip to the panel. `cropped` reports whether the
+panel surface is cropped now: `true` while a size change's tween crops it,
+`false` at rest. `on_crop_change` sets one listener the panel thread calls
+each time that value changes: once with `true` when a crop starts, once
+with `false` when it ends, in order, and only when the value changes. A
+later call replaces the listener. The listener runs on the panel thread:
+it must return quickly and must not call back into the `Host`, because a
+`Host` call would wait for the thread that runs the listener. Send your
+own loop a wake and return. This listener is the only signal that a crop
+is over: nothing else redraws the embedder while pinwin crops the panel.
+`hide`, `show` and `toggle` hide
 and show the docked panel as the daemon's `hide`, `show` and `toggle` commands
 do: a hide ends a running size change, unmaps the panel and releases its
 strip, and a show maps it again and gives the strip back. A hidden panel

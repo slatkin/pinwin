@@ -518,7 +518,15 @@ panel host whose design decisions are
   plus the `UnixStream` the host's Wayland client connects to;
   `open_panel`/`release_panel` arm and disarm the capture (DE1, DE2);
   `set_size`, `set_edge`, `set_gutters` and `set_reserve` are the layout
-  calls; `output_size` reads the shared cell (DE9). `PanelOptions`,
+  calls; `output_size` reads the shared cell (DE9). `cropped` reads the
+  shared crop cell (add-embed-crop-state DC1, DC2): `true` while the
+  composition the panel applies covers less than the whole of the app's
+  surface. `on_crop_change` sets one listener the panel thread calls after
+  it stores a changed value, once per change and in order (DC3); a later
+  call replaces it. The listener runs on the panel thread, so it must
+  return quickly and must not call back into the `Host` — the embedder
+  sends itself a wake and returns.
+  `PanelOptions`,
   `Reserve`, `PanelError` and `StartError` are the public types. Fixed
   internally: the overlay layer, on-demand keyboard, the compositor's
   choice of output, a shown panel and the one internal name `embed`. Each
@@ -586,7 +594,10 @@ from (an archived change: `port-to-rust`, `replace-gtk-with-wayland` or
 
 ## Testing Guidelines
 
-Run `cargo nextest run` after any change. The library compiles every
+Run `cargo nextest run` after any change, in the default build and in the
+embed-only build (`cargo nextest run --no-default-features --features
+embed`): the test target builds and runs in both. Tests that need the
+daemon-only API are gated `feature = "daemon"`. The library compiles every
 module, so `cargo nextest run --lib` runs the module tests in place:
 the geometry core's unit tests in `src/geometry/tests.rs` — the spec's
 docking, gutter, reserve, held-gap, validation and size scenarios — the
