@@ -221,9 +221,9 @@ enum Kept {
 
 /// The plan for a new app viewport (D8): the panel surface's own is adopted,
 /// a surface that cannot be the panel's is mirrored, and while the slot is
-/// still empty the decision waits. A surface whose toplevel was forwarded
-/// cannot be the panel's either: toolkits make the toplevel before the
-/// viewport, so the forward settled nothing and the viewport must not wait.
+/// still empty the decision waits. A surface that already took a non-panel
+/// role (a forwarded toplevel, a popup, or a subsurface) cannot be the
+/// panel's either, so a viewport created after that role must not wait.
 fn plan(routing: &Routing, surface_id: u64) -> Kept {
     if routing.is_panel_surface(surface_id) {
         Kept::Adopted
@@ -305,13 +305,14 @@ impl ViewportState {
         self.app.borrow().get(&surface_id).map(|entry| entry.kept)
     }
 
-    /// Records that the surface's toplevel was forwarded instead of docked, so
-    /// the surface can never be the panel's (D8).
+    /// Records that the surface took a non-panel role (a forwarded toplevel,
+    /// a popup, or a subsurface), so the surface can never be the panel's (D8).
     fn note_forwarded(&self, surface_id: u64) {
         self.forwarded.borrow_mut().insert(surface_id);
     }
 
-    /// Whether the surface's toplevel was forwarded instead of docked (D8).
+    /// Whether the surface took a non-panel role and can never be the panel's
+    /// (D8).
     fn is_forwarded(&self, surface_id: u64) -> bool {
         self.forwarded.borrow().contains(&surface_id)
     }
@@ -458,12 +459,12 @@ fn settle_app_viewports(routing: &Routing) {
     }
 }
 
-/// Settles the deferred app viewport of a surface that was forwarded instead
-/// of docked (D8): a passed-through window is not the panel's, so the
-/// viewport it created before the window mapping is mirrored now, rather
-/// than waiting for a slot the app may never take. The surface is also
-/// recorded as forwarded, so a viewport created after this call mirrors at
-/// once (see [`plan`]).
+/// Settles the deferred app viewport of a surface that can never be the
+/// panel's — a forwarded toplevel, a popup, or a subsurface (D8): any
+/// viewport it created before its role was known is mirrored now, rather
+/// than waiting for a slot the surface can never take. The surface is also
+/// recorded so a viewport created after this call mirrors at once (see
+/// [`plan`]).
 pub(super) fn settle_forwarded(routing: &Routing, surface_id: u64) {
     let globals = routing.globals();
     globals.viewport().note_forwarded(surface_id);

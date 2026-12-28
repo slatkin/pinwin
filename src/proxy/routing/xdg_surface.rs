@@ -500,6 +500,9 @@ impl XdgSurfaceHandler for ClientXdgSurface {
                 .send_get_xdg_surface(&self.xdg_surface, &self.wl_surface);
             self.has_server = true;
         }
+        // D8: a popup surface can never take the panel slot, so any viewport
+        // created on it — before or after `get_popup` — mirrors upstream.
+        settle_forwarded(&self.routing, self.wl_surface.unique_id());
         if let Some([x, y, width, height]) = self.geometry {
             self.xdg_surface
                 .send_set_window_geometry(x, y, width, height);

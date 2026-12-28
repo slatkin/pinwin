@@ -22,6 +22,8 @@ use wl_proxy::protocols::wayland::wl_display::{WlDisplay, WlDisplayHandler};
 use wl_proxy::protocols::wayland::wl_registry::{WlRegistry, WlRegistryHandler};
 use wl_proxy::protocols::wayland::wl_seat::WlSeat;
 use wl_proxy::protocols::wayland::wl_shm::WlShm;
+use wl_proxy::protocols::wayland::wl_subcompositor::{WlSubcompositor, WlSubcompositorHandler};
+use wl_proxy::protocols::wayland::wl_subsurface::WlSubsurface;
 use wl_proxy::protocols::wayland::wl_surface::WlSurface;
 use wl_proxy::protocols::xdg_decoration_unstable_v1::zxdg_decoration_manager_v1::ZxdgDecorationManagerV1;
 use wl_proxy::protocols::xdg_shell::xdg_positioner::XdgPositioner;
@@ -35,7 +37,7 @@ use super::popup::ClientXdgPositioner;
 use super::ring::ClientWlSeat;
 use super::routing::{ClientXdgSurface, Routing};
 use super::syncobj::ClientSyncobjManager;
-use super::viewport::{ClientFractionalScaleManager, ClientWpViewporter};
+use super::viewport::{ClientFractionalScaleManager, ClientWpViewporter, settle_forwarded};
 use crate::panel::AppId;
 
 /// The global name the proxy's synthetic decoration manager is announced
@@ -187,6 +189,13 @@ impl WlRegistryHandler for ClientRegistry {
             let viewporter = id.downcast::<WpViewporter>();
             viewporter.set_handler(ClientWpViewporter::new(&viewporter, &self.routing));
         }
+        if id.interface() == ObjectInterface::WlSubcompositor {
+            // D8: a subsurface can never take the panel slot, so any viewport
+            // created on it — before or after `get_subsurface` — mirrors
+            // upstream instead of waiting for a panel surface.
+            let subcompositor = id.downcast::<WlSubcompositor>();
+            subcompositor.set_handler(ClientWlSubcompositor::new(&subcompositor, &self.routing));
+        }
         if id.interface() == ObjectInterface::WpFractionalScaleManagerV1 {
             // D8: a surface may have only one `wp_fractional_scale_v1`, so
             // the proxy watches the app's object for the panel surface's
@@ -277,5 +286,40 @@ impl XdgWmBaseHandler for ClientXdgWmBase {
             xdg_wm_base,
             self.app_id.clone(),
         ));
+    }
+}
+
+/// The app's `wl_subcompositor` handler (D8): forwards every `get_subsurface`
+/// unchanged and settles the child surface's viewport, because a subsurface
+/// can never become the panel window.
+pub(super) struct ClientWlSubcompositor {
+    routing: Rc<Routing>,
+    /// The subcompositor this handler answers, kept weak so the handler does
+    /// not keep its own object alive.
+    subcompositor: Weak<WlSubcompositor>,
+}
+
+impl ClientWlSubcompositor {
+    /// The handler of the app's `wl_subcompositor` bind.
+    pub(super) fn new(subcompositor: &Rc<WlSubcompositor>, routing: &Rc<Routing>) -> Self {
+        Self {
+            routing: Rc::clone(routing),
+            subcompositor: Rc::downgrade(subcompositor),
+        }
+    }
+}
+
+impl WlSubcompositorHandler for ClientWlSubcompositor {
+    fn handle_get_subsurface(
+        &mut self,
+        _slf: &Rc<WlSubcompositor>,
+        id: &Rc<WlSubsurface>,
+        surface: &Rc<WlSurface>,
+        parent: &Rc<WlSurface>,
+    ) {
+        if let Some(subcompositor) = self.subcompositor.upgrade() {
+            subcompositor.send_get_subsurface(id, surface, parent);
+        }
+        settle_forwarded(&self.routing, surface.unique_id());
     }
 }
