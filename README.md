@@ -328,7 +328,7 @@ daemon, no socket file and no second process.
 
 ```toml
 [dependencies]
-pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.3",
+pinwin = { git = "https://github.com/slatkin/pinwin", tag = "v0.5.4",
            default-features = false, features = ["embed"] }
 ```
 

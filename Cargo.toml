@@ -1,6 +1,6 @@
 [package]
 name = "pinwin"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2024"
 rust-version = "1.90"
 description = "Dock a Wayland app to the edge of an output as a panel."
@@ -58,9 +58,9 @@ toml = { version = "1.1", default-features = false, features = ["parse", "std", 
 wl-proxy = { version = "0.1.5", features = ["suite-wayland-protocols", "suite-wlr-protocols"] }
 
 # The tray icon (replace-terminal-with-app-host D14, D15): ksni's blocking
-# API on `async-io`, not its default tokio runtime, so the daemon keeps one
+# API on `zruntime`, not its default tokio runtime, so the daemon keeps one
 # thread for the tray and no async runtime of its own.
-ksni = { version = "0.3.6", default-features = false, features = ["blocking", "async-io"], optional = true }
+ksni = { version = "0.4.0", default-features = false, features = ["blocking", "zruntime"], optional = true }
 
 # port-to-rust D5: panics must never cross the public API, so the unwind
 # runtime is required for the catch_unwind guards at every boundary. Setting

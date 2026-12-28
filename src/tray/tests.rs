@@ -103,7 +103,7 @@ fn the_menu_has_a_submenu_for_each_panel_and_then_quit() {
     let items = tray(model).menu();
 
     assert_eq!(items.len(), 3, "two panels and Quit pinwin");
-    let MenuItem::SubMenu(notes) = &items[0] else {
+    let MenuItem::Submenu(notes) = &items[0] else {
         panic!("the first panel is a submenu: {:?}", items.len());
     };
     assert_eq!(notes.label, "notes");
@@ -144,7 +144,7 @@ fn the_menu_has_a_submenu_for_each_panel_and_then_quit() {
         RESERVES.iter().map(|(_, label)| *label).collect::<Vec<_>>()
     );
 
-    let MenuItem::SubMenu(chat) = &items[1] else {
+    let MenuItem::Submenu(chat) = &items[1] else {
         panic!("the second panel is a submenu");
     };
     assert_eq!(chat.label, "chat");
@@ -264,7 +264,7 @@ fn a_primary_click_changes_nothing() {
     )]);
     let mut item = tray(model.clone());
 
-    item.activate(10, 20);
+    item.activate(10, 20, None);
 
     assert_eq!(item.model, model, "the panels did not change");
     const { assert!(!<PinwinTray as ksni::Tray>::MENU_ON_ACTIVATE) };

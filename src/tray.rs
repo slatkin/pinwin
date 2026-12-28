@@ -3,7 +3,7 @@
 //! "Quit from the menu" and "Icon click opens nothing new").
 //!
 //! The tray is one `StatusNotifierItem` on the session bus. [`TrayService`]
-//! starts it with `ksni` (the `blocking` API on `async-io`, not tokio) when
+//! starts it with `ksni` (the `blocking` API on `zruntime`, not tokio) when
 //! the first panel appears and shuts it down when the last panel ends, so no
 //! icon shows while no panel exists. `ksni` re-registers the item when a tray
 //! host starts later; a session bus that cannot be reached is reported once
@@ -29,7 +29,7 @@ use std::sync::Weak;
 use std::time::Duration;
 
 use ksni::blocking::{Handle, TrayMethods as _};
-use ksni::menu::{CheckmarkItem, MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
+use ksni::menu::{CheckmarkItem, MenuItem, RadioGroup, RadioItem, StandardItem, Submenu};
 
 use crate::daemon::lifetime::Lifetime;
 use crate::geometry::{Edge, ReserveMode};
@@ -333,13 +333,13 @@ impl PinwinTray {
         let toggle = panel.name().clone();
         let edge_name = panel.name().clone();
         let reserve_name = panel.name().clone();
-        SubMenu {
+        Submenu {
             label: panel.name().as_str().to_owned(),
             submenu: vec![
                 CheckmarkItem {
                     label: SHOWN_LABEL.to_owned(),
                     checked: panel.shown(),
-                    activate: Box::new(move |tray: &mut Self| {
+                    activate: Box::new(move |tray: &mut Self, _xdg_token: Option<String>| {
                         tray.act(Request::Toggle {
                             panel: toggle.clone(),
                         });
@@ -349,14 +349,16 @@ impl PinwinTray {
                 .into(),
                 RadioGroup {
                     selected: edge_index(panel.edge()),
-                    select: Box::new(move |tray: &mut Self, index: usize| {
-                        if let Some((edge, _)) = EDGES.get(index) {
-                            tray.act(Request::SetEdge {
-                                panel: edge_name.clone(),
-                                edge: *edge,
-                            });
-                        }
-                    }),
+                    select: Box::new(
+                        move |tray: &mut Self, index: usize, _xdg_token: Option<String>| {
+                            if let Some((edge, _)) = EDGES.get(index) {
+                                tray.act(Request::SetEdge {
+                                    panel: edge_name.clone(),
+                                    edge: *edge,
+                                });
+                            }
+                        },
+                    ),
                     options: EDGES
                         .iter()
                         .map(|(_, label)| RadioItem {
@@ -368,14 +370,16 @@ impl PinwinTray {
                 .into(),
                 RadioGroup {
                     selected: reserve_index(panel.reserve()),
-                    select: Box::new(move |tray: &mut Self, index: usize| {
-                        if let Some((reserve, _)) = RESERVES.get(index) {
-                            tray.act(Request::SetReserve {
-                                panel: reserve_name.clone(),
-                                reserve: *reserve,
-                            });
-                        }
-                    }),
+                    select: Box::new(
+                        move |tray: &mut Self, index: usize, _xdg_token: Option<String>| {
+                            if let Some((reserve, _)) = RESERVES.get(index) {
+                                tray.act(Request::SetReserve {
+                                    panel: reserve_name.clone(),
+                                    reserve: *reserve,
+                                });
+                            }
+                        },
+                    ),
                     options: RESERVES
                         .iter()
                         .map(|(_, label)| RadioItem {
@@ -422,7 +426,7 @@ impl ksni::Tray for PinwinTray {
     /// A primary click changes nothing (spec "Icon click opens nothing
     /// new"), so it keeps the default no-op and does not open the menu
     /// either.
-    fn activate(&mut self, _x: i32, _y: i32) {}
+    fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {}
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         self.model
@@ -432,7 +436,7 @@ impl ksni::Tray for PinwinTray {
             .chain(std::iter::once(
                 StandardItem {
                     label: QUIT_LABEL.to_owned(),
-                    activate: Box::new(|tray: &mut Self| tray.quit()),
+                    activate: Box::new(|tray: &mut Self, _xdg_token: Option<String>| tray.quit()),
                     ..Default::default()
                 }
                 .into(),
